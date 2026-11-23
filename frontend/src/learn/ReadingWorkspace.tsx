@@ -16,17 +16,41 @@ const sectionLabels: Record<ReadingSectionType, string> = {
   matching_headings: 'Matching Headings',
   multiple_choice: 'Multiple Choice',
 };
+const testedSkills: Record<ReadingSectionType, string> = {
+  tfng: '辨别陈述与原文的关系',
+  matching_headings: '概括段落主旨',
+  multiple_choice: '选择最符合原文的选项',
+};
+const tfngRelationships: Record<string, string> = {
+  true: '原文支持该陈述。',
+  false: '原文与该陈述矛盾。',
+  not_given: '原文信息不足，无法支持或否定该陈述。',
+};
 
 function readStorage(key: string) {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) return saved;
+  } catch { /* A legacy tab may still have its draft. */ }
   try { return sessionStorage.getItem(key); } catch { return null; }
 }
 
 function store(key: string, value: string | null) {
   try {
-    if (value === null) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, value);
-    return true;
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
   } catch { return false; }
+  try { sessionStorage.removeItem(key); } catch { /* The persistent copy is authoritative. */ }
+  return true;
+}
+
+const questionAnchor = (number: number) => `reading-question-${number}`;
+const paragraphAnchor = (id: string) => `reading-paragraph-${id}`;
+
+function openQuestion(number: number) {
+  const target = document.getElementById(questionAnchor(number));
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 
 function restoreDraft(article: ReadingArticle): Record<string, string> {
@@ -156,14 +180,47 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [storageFailed, setStorageFailed] = useState(false);
+  const [evidence, setEvidence] = useState<{ paragraph: string; question: number } | null>(null);
   const submitGate = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
+  const exercise = useRef<HTMLDivElement>(null);
+  const passageBody = useRef<HTMLDivElement>(null);
   const numbered = article.sections.flatMap(section => section.items);
   const answered = numbered.filter(item => answers[item.id]).length;
   const results = new Map(result?.items.map(item => [item.item_id, item]));
+  const nextQuestion = numbered.find(item => result ? results.get(item.id)?.is_correct === false : !answers[item.id]);
 
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
+
+  useEffect(() => {
+    const grid = exercise.current;
+    const header = document.querySelector('.focus-top-nav');
+    const nav = grid?.querySelector('.reading-question-nav');
+    if (!grid || !header || !nav) return;
+    const measure = () => {
+      grid.style.setProperty('--reading-top', `${header.getBoundingClientRect().height + 8}px`);
+      grid.style.setProperty('--reading-nav-height', `${nav.getBoundingClientRect().height}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!evidence) return;
+    const body = passageBody.current;
+    const target = document.getElementById(paragraphAnchor(evidence.paragraph));
+    if (!body || !target) return;
+    target.focus({ preventScroll: true });
+    if (getComputedStyle(body).overflowY === 'auto') {
+      body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+    } else {
+      target.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [evidence]);
 
   const choose = (item: ReadingItem, choice: string) => {
     if (submitGate.current || result) return;
@@ -211,14 +268,30 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
       <a href="#reading-questions" className="reading-jump">跳至题目 ↓</a>
     </header>
     {result && <section className="focus-card reading-result">
-      <h2 ref={resultTitle} tabIndex={-1}>已提交 · {result.correct_count}/{result.total_count} 题正确</h2>
+      <h2 ref={resultTitle} tabIndex={-1}>已提交 · {result.correct_count}/{result.total_count} 题正确（{Math.round(result.correct_count / result.total_count * 100)}%）</h2>
+      <ul className="reading-section-scores" aria-label="各题型得分">
+        {article.sections.map(section => <li key={section.type}>
+          <span lang="en">{sectionLabels[section.type]}</span>
+          <strong>{section.items.filter(item => results.get(item.id)?.is_correct).length}/{section.items.length}</strong>
+        </li>)}
+      </ul>
       <p>得分仅反映本篇练习。下方可逐题查看解释与原文依据。</p>
     </section>}
-    <div className="reading-exercise">
+    <div className="reading-exercise" ref={exercise}>
       <article className="focus-card reading-passage" aria-label="英文原文">
-        <h2>英文原文</h2>
-        <div lang="en">
-          {article.paragraphs.map(paragraph => <p key={paragraph.id} id={`reading-paragraph-${paragraph.id}`}>
+        <header className="reading-passage-header">
+          <h2>英文原文</h2>
+          {evidence && <button type="button" className="focus-button-quiet" onClick={() => openQuestion(evidence.question)}>
+            返回第 {evidence.question} 题
+          </button>}
+        </header>
+        <div lang="en" className="reading-passage-body" ref={passageBody}>
+          {article.paragraphs.map(paragraph => <p key={paragraph.id} id={paragraphAnchor(paragraph.id)}
+            tabIndex={-1} data-evidence-active={evidence?.paragraph === paragraph.id || undefined}>
+            {evidence?.paragraph === paragraph.id && <button type="button" lang="zh"
+              className="reading-text-button reading-return-narrow" onClick={() => openQuestion(evidence.question)}>
+              返回第 {evidence.question} 题
+            </button>}
             <strong>{paragraph.id}</strong>{paragraph.text}
           </p>)}
         </div>
@@ -228,12 +301,35 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
         void submit();
       }}>
         <h2>{result ? '逐题解析' : '阅读题目'}</h2>
+        <nav className="reading-question-nav" aria-label={result ? '解析题号导航' : '答题题号导航'}>
+          <div className="reading-nav-heading">
+            <span role="status">{result ? `错题 ${result.total_count - result.correct_count} 道` : `已作答 ${answered}/${numbered.length}`}</span>
+            {nextQuestion && <button type="button" className="reading-text-button" onClick={() => openQuestion(nextQuestion.number)}>
+              {result ? '定位首道错题' : '定位首道未答题'}
+            </button>}
+          </div>
+          <ol>
+            {numbered.map(item => {
+              const correct = results.get(item.id)?.is_correct;
+              const state = result ? correct ? 'correct' : 'incorrect' : answers[item.id] ? 'answered' : 'unanswered';
+              const label = { correct: '正确', incorrect: '错题', answered: '已作答', unanswered: '未作答' }[state];
+              return <li key={item.id}><button type="button" data-state={state} aria-label={`第 ${item.number} 题，${label}`}
+                onClick={() => openQuestion(item.number)}>
+                <span>{item.number}</span>
+                {state !== 'unanswered' && <span aria-hidden="true">{state === 'incorrect' ? '×' : '✓'}</span>}
+              </button></li>;
+            })}
+          </ol>
+        </nav>
         {article.sections.map(section => <QuizSection key={section.type} section={section} answers={answers}
-          results={results} locked={busy || !!result} onChoose={choose} />)}
+          results={results} locked={busy || !!result} onChoose={choose}
+          onEvidence={(paragraph, question) => setEvidence({ paragraph, question })} />)}
         {!result && <div className="reading-submit">
           {storageFailed && <p role="alert">浏览器无法保存草稿，请在离开前提交或记下选项。</p>}
           {error && <p role="alert">{error}</p>}
-          <span role="status">已作答 {answered}/{numbered.length}</span>
+          {nextQuestion && <button type="button" className="reading-text-button" onClick={() => openQuestion(nextQuestion.number)}>
+            返回第 {nextQuestion.number} 道未答题
+          </button>}
           <button type="submit" className="focus-button" disabled={busy || answered !== numbered.length}>
             {busy ? '提交中…' : '提交答案'}
           </button>
@@ -243,9 +339,10 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
   </>;
 }
 
-function QuizSection({ section, answers, results, locked, onChoose }: {
+function QuizSection({ section, answers, results, locked, onChoose, onEvidence }: {
   section: ReadingSection; answers: Record<string, string>; results: Map<string, ReadingItemResult>;
   locked: boolean; onChoose: (item: ReadingItem, choice: string) => void;
+  onEvidence: (paragraph: string, question: number) => void;
 }) {
   const headings = section.type === 'matching_headings';
   return <section className="reading-question-group">
@@ -257,12 +354,12 @@ function QuizSection({ section, answers, results, locked, onChoose }: {
     {section.items.map(item => {
       const feedback = results.get(item.id);
       const title = `${item.number}. ${item.prompt}`;
-      if (feedback) return <div key={item.id} className="reading-question">
+      if (feedback) return <div key={item.id} id={questionAnchor(item.number)} tabIndex={-1} className="reading-question">
         <h4 lang="en">{title}</h4>
-        <ReviewItem item={item} result={feedback} />
+        <ReviewItem item={item} result={feedback} type={section.type} onEvidence={onEvidence} />
       </div>;
       const name = `reading-answer-${item.id}`;
-      return <fieldset key={item.id} className="reading-question" disabled={locked} lang="en">
+      return <fieldset key={item.id} id={questionAnchor(item.number)} tabIndex={-1} className="reading-question" disabled={locked} lang="en">
         <legend>{title}</legend>
         {headings ? <select aria-label={title} value={answers[item.id] ?? ''} onChange={event => onChoose(item, event.target.value)}>
           <option value="">Choose a heading</option>
@@ -278,15 +375,25 @@ function QuizSection({ section, answers, results, locked, onChoose }: {
   </section>;
 }
 
-function ReviewItem({ item, result }: { item: ReadingItem; result: ReadingItemResult }) {
+function ReviewItem({ item, result, type, onEvidence }: {
+  item: ReadingItem; result: ReadingItemResult; type: ReadingSectionType;
+  onEvidence: (paragraph: string, question: number) => void;
+}) {
   const label = (id: string) => item.options.find(option => option.id === id)?.text ?? id;
   return <div className="reading-feedback">
     <p className={result.is_correct ? 'reading-correct' : 'reading-incorrect'}>
-      {result.is_correct ? '正确' : '需复核'} · 你的答案 <b lang="en">{label(result.selected_option)}</b>
+      {result.is_correct ? '正确' : '答错'} · 我的答案 <b lang="en">{label(result.selected_option)}</b>
     </p>
     {!result.is_correct && <p>正确答案 <b lang="en">{label(result.correct_option)}</b></p>}
-    <p lang="en">{result.explanation}</p>
-    <a href={`#reading-paragraph-${result.evidence.paragraph}`}>
+    <p>考查点 · {testedSkills[type]}</p>
+    <p><b>{result.is_correct ? '解析' : '错误原因'}</b>{' '}
+      {type === 'tfng' && <>{tfngRelationships[result.correct_option]} </>}
+      <span lang="en">{result.explanation}</span>
+    </p>
+    <a href={`#${paragraphAnchor(result.evidence.paragraph)}`} onClick={event => {
+      event.preventDefault();
+      onEvidence(result.evidence.paragraph, item.number);
+    }}>
       {result.correct_option === 'not_given' ? '相关原文' : '原文依据'} · 段落 {result.evidence.paragraph}
     </a>
     <blockquote lang="en">{result.evidence.quote}</blockquote>

@@ -13,7 +13,14 @@ DOMAIN = "ielts_academic"
 TOPIC_PREFIX = "ielts-reading-practice-"
 RULE_VERSION = "reading-passage-exact-v1"
 SOURCE = "Original VerbaTrail Academic Reading practice"
-ARTICLES = ("urban-green-spaces-v1", "the-science-of-memory-v1", "ocean-exploration-v1")
+ARTICLES = (
+    "urban-green-spaces-v1",
+    "the-science-of-memory-v1",
+    "ocean-exploration-v1",
+    "hidden-lives-of-forests-v1",
+    "ancient-cities-water-v1",
+    "renewable-energy-storage-v1",
+)
 SECTION_INSTRUCTIONS = {
     "tfng": "Choose True if the statement agrees with the passage, False if it contradicts the passage, or Not Given if the passage does not say.",
     "multiple_choice": "Choose the one answer that best fits the passage.",

@@ -28,7 +28,10 @@ def test_catalog_distinguishes_selection_publication_and_exam_type(client, sessi
     publish(session_factory)
     catalog = client.get(BASE).json()
     assert catalog["status"] == "ready" and catalog["missing_count"] == 0
-    assert len(catalog["articles"]) == 3
+    assert [row["id"] for row in catalog["articles"]] == [
+        "urban-green-spaces-v1", "the-science-of-memory-v1", "ocean-exploration-v1",
+        "hidden-lives-of-forests-v1", "ancient-cities-water-v1", "renewable-energy-storage-v1",
+    ]
     for entry in catalog["articles"]:
         detail = client.get(f"{BASE}/{entry['id']}").json()
         article = detail["article"]
@@ -40,7 +43,11 @@ def test_catalog_distinguishes_selection_publication_and_exam_type(client, sessi
         answers = {item.id: item.answer for item in reading_articles()[entry["id"]].items}
         submitted = client.post(f"{BASE}/{entry['id']}/submit", json={"answers": answers})
         assert submitted.status_code == 200, submitted.text
-        assert submitted.json()["result"]["correct_count"] == 12
+        result = submitted.json()["result"]
+        assert result["correct_count"] == 12
+        paragraphs = {paragraph["id"]: paragraph["text"] for paragraph in article["paragraphs"]}
+        assert all(item["evidence"]["quote"] in paragraphs[item["evidence"]["paragraph"]]
+                   for item in result["items"])
 
 
 def test_heading_group_and_choice_submission_recover_in_shared_history(client, session_factory):
