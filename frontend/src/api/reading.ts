@@ -24,6 +24,24 @@ export type ReadingResult = {
   correct_count: number; total_count: number; items: ReadingItemResult[];
 };
 export type ReadingArticleView = { article: ReadingArticle; result: ReadingResult | null };
+export type ReadingTutorialQuestion = {
+  id: string; phase: 'followup' | 'practice' | 'transfer'; turn: number;
+  version: string; material: string; prompt: string; options: ReadingOption[];
+};
+export type ReadingTutorialAnswer = {
+  question: ReadingTutorialQuestion; answer: string; correct_option: string; is_correct: boolean;
+  quote: string; explanation: string;
+};
+export type ReadingTutorial = {
+  case_id: string; source_attempt_id: string; mode: 'rules'; version: string;
+  state: 'active' | 'transfer_complete' | 'transfer_unavailable' | 'practice_incomplete';
+  question: ReadingTutorialQuestion | null;
+  guidance: string; uncertainty: string; answers: ReadingTutorialAnswer[];
+  hypotheses: {
+    id: string; name: string; description: string; status: 'candidate' | 'supported' | 'insufficient_evidence';
+    evidence: { relation: 'supports' | 'neutral'; summary: string }[];
+  }[];
+};
 export type ReadingCatalog = {
   status: 'selection_required' | 'empty' | 'unimported' | 'ready'; exam_variant: ExamVariant | null;
   articles: ReadingArticleSummary[]; missing_count: number;
@@ -32,6 +50,7 @@ export type ReadingCatalog = {
 const root = '/api/v1/reading/articles';
 const scope = (learner: string) => `?learner_id=${encodeURIComponent(learner)}`;
 const articlePath = (id: string) => `${root}/${encodeURIComponent(id)}`;
+const tutorialPath = (id: string, itemId: string) => `${articlePath(id)}/tutorials/${encodeURIComponent(itemId)}`;
 export const readingApi = {
   list: (learner: string, signal?: AbortSignal) => apiRequest<ReadingCatalog>(root + scope(learner), { signal }),
   get: (id: string, learner: string, signal?: AbortSignal) =>
@@ -39,5 +58,13 @@ export const readingApi = {
   submit: (id: string, learner: string, answers: Record<string, string>) =>
     apiRequest<ReadingArticleView>(articlePath(id) + '/submit' + scope(learner), {
       method: 'POST', body: JSON.stringify({ answers }),
+    }),
+  tutorial: (id: string, itemId: string, learner: string, signal?: AbortSignal) =>
+    apiRequest<ReadingTutorial | null>(tutorialPath(id, itemId) + scope(learner), { signal }),
+  startTutorial: (id: string, itemId: string, learner: string) =>
+    apiRequest<ReadingTutorial>(tutorialPath(id, itemId) + scope(learner), { method: 'POST' }),
+  answerTutorial: (id: string, itemId: string, learner: string, question: ReadingTutorialQuestion, answer: string) =>
+    apiRequest<ReadingTutorial>(tutorialPath(id, itemId) + '/answer' + scope(learner), {
+      method: 'POST', body: JSON.stringify({ question_id: question.id, turn: question.turn, answer }),
     }),
 };

@@ -79,6 +79,21 @@
 .reading-feedback .reading-correct { color: var(--focus-green); }
 .reading-feedback .reading-incorrect { color: var(--focus-red); }
 .reading-feedback blockquote { margin: .2rem 0 0; color: var(--focus-secondary); font-family: Georgia, serif; }
+.reading-open-tutorial { display: block; margin-top: .5rem; }
+.reading-tutorial { max-width: 54rem; margin-inline: auto; }
+.reading-tutorial-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.reading-tutorial-heading h2 { font-size: 1.25rem; margin: 0; scroll-margin-top: var(--focus-mobile-anchor-offset, 8rem); }
+.reading-tutorial h3 { font-size: 1rem; margin: 0 0 .25rem; }
+.reading-tutorial h3[tabindex] { scroll-margin-top: var(--focus-mobile-anchor-offset, 8rem); }
+.reading-tutorial p { margin: .3rem 0; }
+.reading-tutorial blockquote { margin: .4rem 0; border-left: 2px solid var(--focus-line); padding-left: .7rem; }
+.reading-tutorial-source, .reading-tutorial-hypotheses, .reading-tutorial-question { margin: .8rem 0; border-top: 1px solid var(--focus-line); padding-top: .75rem; }
+.reading-tutorial-hypotheses ul { margin: .4rem 0; padding-left: 1.1rem; }
+.reading-tutorial-history details { margin: .5rem 0; }
+.reading-tutorial-history summary { color: var(--focus-blue); cursor: pointer; }
+.reading-tutorial-question fieldset { margin: .65rem 0; padding: 0; border: 0; min-width: 0; }
+.reading-tutorial-question legend { font-weight: 650; }
+.reading-tutorial-outcome { color: var(--focus-ink); }
 
 @media (min-width: 881px) {
   .reading-passage {

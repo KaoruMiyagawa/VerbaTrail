@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db
 from app.api.v1.schemas import ReadingGroupEvaluation
+from app.application.reading_tfng_tutorial import ReadingTfngTutorial
 from app.content.reading_practice import Article, DOMAIN, RULE_VERSION, reading_articles
 from app.domain.exams import EXAM_CATALOG_VERSION
 from app.domain.reading_groups import HeadingAnswerKey, MatchingHeadingsGroup, evaluate_headings
@@ -28,6 +29,13 @@ Choice = Annotated[str, StringConstraints(min_length=1, max_length=12)]
 class SubmitAnswers(BaseModel):
     model_config = ConfigDict(extra="forbid")
     answers: dict[str, Choice] = Field(min_length=10, max_length=14)
+
+
+class SubmitTutorialAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_id: str = Field(min_length=1, max_length=64)
+    turn: int = Field(ge=1, le=4, strict=True)
+    answer: Choice
 
 
 def _variant(db: Session, learner_id: str) -> str | None:
@@ -120,6 +128,56 @@ def list_articles(learner_id: Learner = "default_learner", db: Session = Depends
 def get_article(article_id: str, learner_id: Learner = "default_learner",
                 db: Session = Depends(get_db)) -> dict[str, Any]:
     return _article_view(db, _get_article(db, article_id, learner_id), learner_id)
+
+
+def _tutorial(db: Session, article_id: str, item_id: str, learner_id: str, *, write: bool = False):
+    if write:
+        # Serialize case creation, turn submissions and fresh material assignment for this learner.
+        if db.get_bind().dialect.name == "sqlite":
+            db.execute(text("BEGIN IMMEDIATE"))
+        else:
+            db.get(ExamPreparationProfile, learner_id, with_for_update=True)
+    article = _get_article(db, article_id, learner_id)
+    result = _result(db, learner_id, article)
+    row = next((row for row in result["items"] if row["item_id"] == item_id), None) if result else None
+    if not row:
+        raise HTTPException(404, "未找到这道题的正式作答。")
+    authored = next((item for section in article.sections if section.type == "tfng"
+                     for item in section.items if item.id == item_id), None)
+    if not authored or row["is_correct"] or row["correct_option"] != "not_given":
+        raise HTTPException(409, "专项教学目前支持标准答案为 Not Given 的 TFNG 错题。")
+    source = db.get(Attempt, row["attempt_id"])
+    if (source is None or source.session_id != result["session_id"] or source.question_id != item_id
+            or source.question_snapshot_json.get("activity_type") != "reading_article_practice"
+            or source.submitted_answer != row["selected_option"] or source.is_correct is not False
+            or authored.answer != row["correct_option"]
+            or (row["evidence"]["paragraph"], row["evidence"]["quote"]) != (authored.paragraph, authored.quote)):
+        raise HTTPException(409, "已保存的作答和原文证据无法对应。")
+    return ReadingTfngTutorial(db, source, learner_id)
+
+
+@router.get("/{article_id}/tutorials/{item_id}")
+def get_tutorial(article_id: str, item_id: str, learner_id: Learner = "default_learner",
+                 db: Session = Depends(get_db)) -> dict | None:
+    return _tutorial(db, article_id, item_id, learner_id).read()
+
+
+@router.post("/{article_id}/tutorials/{item_id}")
+def start_tutorial(article_id: str, item_id: str, learner_id: Learner = "default_learner",
+                   db: Session = Depends(get_db)) -> dict:
+    response = _tutorial(db, article_id, item_id, learner_id, write=True).start()
+    db.commit()
+    return response
+
+
+@router.post("/{article_id}/tutorials/{item_id}/answer")
+def answer_tutorial(article_id: str, item_id: str, payload: SubmitTutorialAnswer,
+                    learner_id: Learner = "default_learner", db: Session = Depends(get_db)) -> dict:
+    response = _tutorial(db, article_id, item_id, learner_id, write=True).answer(
+        payload.question_id, payload.turn, payload.answer,
+    )
+    db.commit()
+    return response
 
 
 def _replay(article: Article, result: dict[str, Any], submitted: dict[str, str]) -> dict[str, Any]:

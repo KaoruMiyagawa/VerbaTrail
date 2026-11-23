@@ -56,6 +56,11 @@ class DiagnosticAppService:
 
     def _execution_metadata(self, case: DiagnosticCase) -> dict[str, Any]:
         trigger = case.trigger_attempt
+        if (trigger.question_snapshot_json or {}).get("activity_type") == "reading_article_practice":
+            from app.application.reading_tfng_tutorial import ASSIGNED, VERSION
+
+            if any(event.action == ASSIGNED for event in case.decision_events):
+                return {"model_provider_name": f"rules:{VERSION}", "is_mock_provider": False, "execution_mode": "rules"}
         protocol, version = attempt_protocol(trigger)
         if supported_protocol(trigger):
             return {"model_provider_name": f"rules:{protocol}-v{version}", "is_mock_provider": False, "execution_mode": "rules"}

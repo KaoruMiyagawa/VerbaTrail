@@ -5,6 +5,7 @@ import { readingApi, type ReadingArticle, type ReadingArticleView, type ReadingI
   type ReadingResult, type ReadingSection, type ReadingSectionType } from '../api/reading';
 import { useApiResource } from '../learning-workspace/useApiResource';
 import { ExamGoalSettings } from './ExamGoalSettings';
+import { ReadingTfngTutorial } from './ReadingTfngTutorial';
 import './reading.css';
 
 const learner = 'default_learner';
@@ -175,6 +176,8 @@ function ArticlePage({ articleId, onBack, onCompleted }: {
 
 function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCompleted: (result: ReadingResult) => void }) {
   const { article } = initial;
+  const tutorialKey = `reading:tutorial:${learner}:${article.id}`;
+  const [tutorialId, setTutorialId] = useState(() => readStorage(tutorialKey));
   const [answers, setAnswers] = useState(() => initial.result ? {} : restoreDraft(article));
   const [result, setResult] = useState(initial.result);
   const [busy, setBusy] = useState(false);
@@ -184,12 +187,27 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
   const submitGate = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
+  const tutorialReturn = useRef<number | null>(null);
   const exercise = useRef<HTMLDivElement>(null);
   const passageBody = useRef<HTMLDivElement>(null);
   const numbered = article.sections.flatMap(section => section.items);
   const answered = numbered.filter(item => answers[item.id]).length;
   const results = new Map(result?.items.map(item => [item.item_id, item]));
   const nextQuestion = numbered.find(item => result ? results.get(item.id)?.is_correct === false : !answers[item.id]);
+  const tutorialItem = article.sections.find(section => section.type === 'tfng')?.items.find(item => item.id === tutorialId);
+  const tutorialSource = tutorialItem && results.get(tutorialItem.id);
+
+  function openTutorial(id: string | null) {
+    setTutorialId(id);
+    store(tutorialKey, id);
+  }
+
+  useEffect(() => {
+    if (tutorialId !== null || tutorialReturn.current === null) return;
+    const number = tutorialReturn.current;
+    tutorialReturn.current = null;
+    openQuestion(number);
+  }, [tutorialId]);
 
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
 
@@ -277,6 +295,12 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
       </ul>
       <p>得分仅反映本篇练习。下方可逐题查看解释与原文依据。</p>
     </section>}
+    {tutorialItem && tutorialSource?.correct_option === 'not_given' && !tutorialSource.is_correct &&
+      <ReadingTfngTutorial key={tutorialItem.id} articleId={article.id} learner={learner}
+        item={tutorialItem} original={tutorialSource} onClose={() => {
+          tutorialReturn.current = tutorialItem.number;
+          openTutorial(null);
+        }} />}
     <div className="reading-exercise" ref={exercise}>
       <article className="focus-card reading-passage" aria-label="英文原文">
         <header className="reading-passage-header">
@@ -323,6 +347,7 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
         </nav>
         {article.sections.map(section => <QuizSection key={section.type} section={section} answers={answers}
           results={results} locked={busy || !!result} onChoose={choose}
+          onTutorial={openTutorial}
           onEvidence={(paragraph, question) => setEvidence({ paragraph, question })} />)}
         {!result && <div className="reading-submit">
           {storageFailed && <p role="alert">浏览器无法保存草稿，请在离开前提交或记下选项。</p>}
@@ -339,10 +364,11 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
   </>;
 }
 
-function QuizSection({ section, answers, results, locked, onChoose, onEvidence }: {
+function QuizSection({ section, answers, results, locked, onChoose, onEvidence, onTutorial }: {
   section: ReadingSection; answers: Record<string, string>; results: Map<string, ReadingItemResult>;
   locked: boolean; onChoose: (item: ReadingItem, choice: string) => void;
   onEvidence: (paragraph: string, question: number) => void;
+  onTutorial: (id: string) => void;
 }) {
   const headings = section.type === 'matching_headings';
   return <section className="reading-question-group">
@@ -356,7 +382,9 @@ function QuizSection({ section, answers, results, locked, onChoose, onEvidence }
       const title = `${item.number}. ${item.prompt}`;
       if (feedback) return <div key={item.id} id={questionAnchor(item.number)} tabIndex={-1} className="reading-question">
         <h4 lang="en">{title}</h4>
-        <ReviewItem item={item} result={feedback} type={section.type} onEvidence={onEvidence} />
+        <ReviewItem item={item} result={feedback} type={section.type} onEvidence={onEvidence}
+          onTutorial={section.type === 'tfng' && !feedback.is_correct && feedback.correct_option === 'not_given'
+            ? () => onTutorial(item.id) : undefined} />
       </div>;
       const name = `reading-answer-${item.id}`;
       return <fieldset key={item.id} id={questionAnchor(item.number)} tabIndex={-1} className="reading-question" disabled={locked} lang="en">
@@ -375,9 +403,10 @@ function QuizSection({ section, answers, results, locked, onChoose, onEvidence }
   </section>;
 }
 
-function ReviewItem({ item, result, type, onEvidence }: {
+function ReviewItem({ item, result, type, onEvidence, onTutorial }: {
   item: ReadingItem; result: ReadingItemResult; type: ReadingSectionType;
   onEvidence: (paragraph: string, question: number) => void;
+  onTutorial?: () => void;
 }) {
   const label = (id: string) => item.options.find(option => option.id === id)?.text ?? id;
   return <div className="reading-feedback">
@@ -397,5 +426,7 @@ function ReviewItem({ item, result, type, onEvidence }: {
       {result.correct_option === 'not_given' ? '相关原文' : '原文依据'} · 段落 {result.evidence.paragraph}
     </a>
     <blockquote lang="en">{result.evidence.quote}</blockquote>
+    {onTutorial && <button type="button" className="reading-text-button reading-open-tutorial"
+      onClick={onTutorial}>开始这道错题的专项教学</button>}
   </div>;
 }
