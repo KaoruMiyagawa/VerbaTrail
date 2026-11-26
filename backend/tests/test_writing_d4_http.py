@@ -16,6 +16,7 @@ from app.persistence.models import (
 )
 from scripts.writing_d4_harness import (
     ANSWER, ESSAY, REVISION, TRANSFER, WritingRun, database_url, digest, prepare_database, scratch, server, wait_until,
+    stop_local_process,
 )
 
 
@@ -308,8 +309,7 @@ def test_agent_single_reservation_and_recovery(d4_database, interruption):
             run.call("POST", "/diagnostic/start", payload | {"recover_decision_id": "different"}, status=409)
             recovery = payload | {"recover_decision_id": saved["id"]}
             if interruption == "kill_process":
-                process.kill()
-                process.wait(timeout=10)
+                stop_local_process(process, force=True)
                 with pytest.raises(httpx.TransportError):
                     request.result(timeout=10)
             else:

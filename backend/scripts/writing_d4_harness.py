@@ -69,6 +69,24 @@ def wait_until(action, *, seconds=15, label):
     raise AssertionError(f"Timed out waiting for {label}")
 
 
+def stop_local_process(process, *, force=False):
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        # A Windows venv launcher may own the actual Python process as a child.
+        result = subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                                capture_output=True, timeout=10)
+        if result.returncode and process.poll() is None:
+            raise RuntimeError(f"Could not stop test process tree {process.pid}: {result.stderr!r}")
+    else:
+        (process.kill if force else process.terminate)()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
 @contextmanager
 def local_process(command, *, cwd, env, logfile):
     with logfile.open("wb") as output:
@@ -76,13 +94,7 @@ def local_process(command, *, cwd, env, logfile):
         try:
             yield process
         finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
+            stop_local_process(process)
 
 
 def wait_http(client, path, process, logfile, *, expected=None):

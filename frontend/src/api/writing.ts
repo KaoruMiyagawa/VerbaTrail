@@ -58,7 +58,7 @@ export function openWriting(signal?: AbortSignal) {
   });
 }
 
-export function saveWritingDraft(session: string, input: DraftInput) {
+export function saveWritingDraft(session: string, input: DraftInput & { advance_version?: boolean }) {
   return apiRequest<WritingDraft>(`${BASE}/${encodeURIComponent(session)}/draft?${query}`, {
     method: 'PUT', body: JSON.stringify(input),
   });

@@ -70,6 +70,11 @@ class SubmitInput(DraftInput):
     idempotency_key: str = Field(min_length=8, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 
 
+class DraftSaveInput(DraftInput):
+    # Recovery can retire an outstanding write's base version without changing the text.
+    advance_version: bool = False
+
+
 class DraftView(BaseModel):
     body: str
     version: int
@@ -182,10 +187,14 @@ LearnerQuery = Annotated[str, Query(min_length=1, max_length=64)]
 
 @router.put("/sessions/{session_id}/draft")
 def save_draft(
-    session_id: str, payload: DraftInput, db: Session = Depends(get_db), learner_id: LearnerQuery = LEARNER,
+    session_id: str, payload: DraftSaveInput, db: Session = Depends(get_db), learner_id: LearnerQuery = LEARNER,
 ) -> DraftView:
     draft = _owned_draft(db, session_id, learner_id)
-    if payload.body == draft.body:
+    if payload.advance_version and payload.body != draft.body:
+        raise HTTPException(409, "The saved draft changed. Read it again before retiring its version.")
+    if not payload.advance_version and payload.body == draft.body:
+        if payload.version != draft.version:
+            raise HTTPException(409, "The saved draft changed. Reload or review the latest text before saving.")
         return _draft_view(draft)
     if not _advance_draft(db, draft, payload):
         raise HTTPException(409, "The saved draft changed. Reload or review the latest text before saving.")

@@ -1,5 +1,7 @@
 """Drive the Writing D4 UI in Chromium using a disposable Uvicorn and Vite pair."""
 
+import argparse
+
 import os
 from pathlib import Path
 import re
@@ -258,8 +260,375 @@ def verify_storage_failure(browser, client, ui, expect):
         context.close()
 
 
+def verify_free_writing_navigation(browser, client, ui, expect):
+    base = "/api/v1/writing/sessions"
+    context = browser.new_context(service_workers="block")
+    context.set_default_timeout(10_000)
+    try:
+        page = context.new_page()
+        page.goto(ui, wait_until="domcontentloaded")
+        page.get_by_role("link", name="Writing 写作 可练习 进入写作").click()
+        page.evaluate("""() => {
+            const original = Storage.prototype.setItem;
+            Storage.prototype.setItem = function(key, value) {
+                if (window.rejectWritingCache && this === localStorage && key.startsWith('verbatrail.writing.draft.v2:')) {
+                    throw new DOMException('Synthetic failed cache write', 'QuotaExceededError');
+                }
+                return original.call(this, key, value);
+            };
+            const read = Storage.prototype.getItem;
+            Storage.prototype.getItem = function(key) {
+                const value = read.call(this, key);
+                if (value !== null && window.rejectIntentReads && this === localStorage && key.startsWith('verbatrail.writing.submit.v2:')) {
+                    throw new DOMException('Synthetic read failure', 'SecurityError');
+                }
+                return value;
+            };
+        }""")
+        editor = page.locator("#writing-essay")
+        status = page.locator("#writing-save-status")
+        guide = button(page, "开始或继续引导写作")
+        save = button(page, "保存草稿")
+        blocked = page.get_by_role("alert").filter(has_text="尚未可靠保存")
+        waiting = page.get_by_role("alert").filter(has_text="请等待处理结束后再切换")
+        expect(editor).to_have_value("")
+
+        def toggle_cache(block):
+            page.evaluate("block => { window.rejectWritingCache = block; }", block)
+
+        session = client.post(base, json={"learner_id": LEARNER}).raise_for_status().json()
+        draft_url = f"{base}/{session['session_id']}/draft"
+        drafts = re.compile(re.escape(draft_url) + r"(?:\?.*)?$")
+        revisions = re.compile(re.escape(f"{base}/{session['session_id']}/revisions") + r"(?:\?.*)?$")
+
+        def go_and_restore(body):
+            guide.click()
+            expect(heading(page, "引导写作")).to_be_visible()
+            button(page, "← 返回 Writing").click()
+            expect(editor).to_have_value(body)
+
+        def sync_current():
+            if save.is_enabled():
+                save.click()
+            expect(status).to_contain_text("服务器草稿已保存")
+
+        def abort_network(route):
+            if route.request.method == "PUT":
+                route.abort("internetdisconnected")
+            else:
+                route.continue_()
+
+        # A failed local write and blocked server never make the last edit safe.
+        toggle_cache(True)
+        page.route(drafts, abort_network)
+        editor.fill("The first unsaved draft.")
+        guide.evaluate("element => element.click()")
+        expect(blocked).to_be_visible()
+        expect(editor).to_have_value("The first unsaved draft.")
+        expect(page.get_by_role("alert").filter(has_text="草稿未同步到服务器")).to_be_visible()
+        guide.click()
+        expect(blocked).to_be_visible()
+        button(page, "Learn").click()
+        expect(editor).to_have_value("The first unsaved draft.")
+        page.evaluate("""() => {
+            window.writingPopObserved = false;
+            window.addEventListener('popstate', () => { window.writingPopObserved = true; }, { once: true });
+            history.back();
+        }""")
+        page.wait_for_function("window.writingPopObserved && location.pathname === '/learn/writing'")
+        expect(editor).to_have_value("The first unsaved draft.")
+        latest = "I stayed in the editor and added this sentence."
+        editor.fill(latest)
+        page.unroute(drafts, abort_network)
+        sync_current()
+        go_and_restore(latest)
+
+        # Keep the old PUT outstanding while entering newer text. Its success
+        # must not unlock navigation while the newer write is blocked.
+        held = []
+        def hold_old(route):
+            if route.request.method != "PUT":
+                route.continue_()
+            elif not held:
+                held.append(route)
+            else:
+                route.abort("internetdisconnected")
+
+        page.route(drafts, hold_old)
+        old = "An older revision already sent to the server."
+        with page.expect_request(lambda req: req.method == "PUT" and drafts.search(req.url)):
+            editor.fill(old)
+        expect(status).to_contain_text("正在保存草稿")
+        newest = "An extra sentence typed while the old request was running."
+        editor.fill(newest)
+        guide.click()
+        expect(waiting).to_be_visible()
+        assert held[0].request.post_data_json["body"] == old
+        with page.expect_response(lambda reply: reply.request.method == "PUT" and drafts.search(reply.url)) as older:
+            held[0].continue_()
+        assert older.value.ok and older.value.json()["body"] == old
+        expect(status).not_to_contain_text("正在保存草稿")
+        guide.click()
+        expect(blocked).to_be_visible()
+        expect(editor).to_have_value(newest)
+        page.unroute(drafts, hold_old)
+        sync_current()
+        go_and_restore(newest)
+
+        # A durable local copy may recover even when draft PUTs remain offline.
+        toggle_cache(False)
+        page.route(drafts, abort_network)
+        cached = "This draft survives the trip through the local recovery cache."
+        editor.fill(cached)
+        expect(page.get_by_role("alert").filter(has_text="草稿未同步到服务器")).to_be_visible()
+        cache_prefix = f"verbatrail.writing.draft.v2:{session['session_id']}:"
+        page.evaluate("""prefix => {
+            const key = Object.keys(localStorage).find(key => key.startsWith(prefix));
+            const copy = JSON.parse(localStorage.getItem(key));
+            localStorage.setItem(key, JSON.stringify({ ...copy, body: 'A stale cached draft.' }));
+        }""", cache_prefix)
+        guide.click()
+        expect(blocked).to_be_visible()
+        expect(editor).to_have_value(cached)
+        cached += " This is the latest edit."
+        editor.fill(cached)
+        go_and_restore(cached)
+        page.unroute(drafts, abort_network)
+        sync_current()
+
+        # A concurrent write makes the observed server version stale. Keep
+        # the local text until the learner explicitly resolves the conflict.
+        toggle_cache(True)
+        current = client.post(base, json={"learner_id": LEARNER}).raise_for_status().json()["draft"]
+        client.put(draft_url, json={"body": "A concurrent tab saved this.", "version": current["version"]}).raise_for_status()
+        conflict_text = "This local text must survive the conflict."
+        editor.fill(conflict_text)
+        resolve = button(page, "用当前文本覆盖服务器草稿")
+        expect(resolve).to_be_visible()
+        guide.click()
+        expect(blocked).to_be_visible()
+        expect(editor).to_have_value(conflict_text)
+        resolve.click()
+        expect(status).to_contain_text("服务器草稿已保存")
+        go_and_restore(conflict_text)
+
+        # A saved draft alone does not persist a lost-response submission key.
+        submitted = []
+        def discard_reply(route):
+            if route.request.method == "POST":
+                submitted.append(route.request.post_data_json)
+                assert route.fetch().ok
+                route.abort("internetdisconnected")
+            else:
+                route.continue_()
+
+        page.route(revisions, discard_reply)
+        page.evaluate("window.rejectIntentReads = true")
+        button(page, "提交作文").click()
+        expect(page.get_by_role("alert").filter(has_text="无法读回这次提交的恢复记录")).to_be_visible()
+        assert submitted == []
+        pending_key = page.locator("[data-writing-intent]").get_attribute("data-writing-intent")
+        assert page.evaluate("key => Object.keys(localStorage).some(name => name.endsWith(key))", pending_key)
+        page.evaluate("window.rejectIntentReads = false")
+        button(page, "重试提交").click()
+        expect(button(page, "重试提交")).to_be_enabled()
+        assert submitted[0]["idempotency_key"] == pending_key
+        page.evaluate("window.rejectIntentReads = true")
+        guide.click()
+        expect(blocked).to_be_visible()
+        expect(editor).to_have_value(conflict_text)
+        expect(editor).not_to_be_editable()
+        page.evaluate("window.rejectIntentReads = false")
+        page.unroute(revisions, discard_reply)
+        with page.expect_request(lambda req: req.method == "POST" and revisions.search(req.url)) as retry:
+            button(page, "重试提交").click()
+        assert retry.value.post_data_json == submitted[0]
+        expect(page.get_by_label("提交正文", exact=True)).to_have_text(conflict_text)
+        go_and_restore(conflict_text)
+        assert len(client.post(base, json={"learner_id": LEARNER}).raise_for_status().json()["revisions"]) == 1
+    finally:
+        context.close()
+
+
+def verify_draft_reconciliation(browser, client, ui, expect):
+    base = "/api/v1/writing/sessions"
+    opened = lambda: client.post(base, json={"learner_id": LEARNER}).raise_for_status().json()
+    context = browser.new_context(service_workers="block")
+    try:
+        page = context.new_page()
+        session = opened()
+        url = f"{base}/{session['session_id']}/draft"
+        pattern = re.compile(re.escape(url) + r"\?")
+        original = "A. This is the text the writer wants to keep."
+        current = client.put(url, json={"body": original, "version": session["draft"]["version"]}).raise_for_status().json()
+        page.goto(f"{ui}/learn/writing")
+        page.evaluate("""() => {
+            const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
+            const isDraft = key => key.startsWith('verbatrail.writing.draft.v2:');
+            Storage.prototype.setItem = function (key, value) {
+                if (window.blockDraft && isDraft(key)) throw new DOMException('draft denied', 'QuotaExceededError');
+                return set.call(this, key, value);
+            };
+            Storage.prototype.removeItem = function (key) {
+                if (window.blockDraft && isDraft(key)) throw new DOMException('cleanup denied', 'SecurityError');
+                return remove.call(this, key);
+            };
+        }""")
+        editor = page.locator("#writing-essay")
+        guide = button(page, "开始或继续引导写作")
+        save = button(page, "保存草稿")
+        blocked = page.get_by_role("alert").filter(has_text="尚未可靠保存")
+        status = page.locator("#writing-save-status")
+        expect(editor).to_have_value(original)
+        # Keep an identifiable old cache when writes and deletion are subsequently denied.
+        editor.fill("An obsolete recovery copy.")
+        page.evaluate("window.blockDraft = true")
+        editor.fill(original)
+
+        for commits in (True, False):
+            held = []
+            page.route(pattern, lambda route: held.append(route))
+            with page.expect_request(lambda req: req.method == "PUT" and pattern.search(req.url)) as sent:
+                editor.fill("B. This earlier draft must not replace A.")
+            old_payload = sent.value.post_data_json
+            assert old_payload["version"] == current["version"], (old_payload, current)
+            editor.fill(original)
+            assert held
+            if commits:
+                assert held[0].fetch().ok
+            held[0].abort("internetdisconnected")
+            page.unroute(pattern)
+            expect(status).to_have_text("服务器草稿版本待核对")
+            guide.click()
+            expect(blocked).to_be_visible()
+            expect(editor).to_have_value(original)
+            if commits:
+                assert opened()["draft"]["body"] == old_payload["body"]
+                save.click()
+                resolve = button(page, "用当前文本覆盖服务器草稿")
+                expect(resolve).to_be_enabled()
+                assert opened()["draft"]["body"] == old_payload["body"]
+                resolve.click()
+            else:
+                # The snapshot can still be A. Only a successful version advance
+                # on A prevents a delayed B from changing it after navigation.
+                assert opened()["draft"] == current
+                with page.expect_response(lambda reply: pattern.search(reply.url) and reply.request.method == "PUT") as fence:
+                    save.click()
+                assert fence.value.ok and fence.value.request.post_data_json == {
+                    "body": original, "version": current["version"], "advance_version": True,
+                }
+                assert client.put(url, json=old_payload).status_code == 409
+            expect(status).to_contain_text("服务器草稿已保存")
+            observed = opened()["draft"]
+            assert observed["body"] == original and observed["version"] > current["version"]
+            current = observed
+        assert page.evaluate("""() => Object.entries(localStorage).some(([key, raw]) =>
+            key.startsWith('verbatrail.writing.draft.v2:') && JSON.parse(raw).body === 'An obsolete recovery copy.')""")
+        guide.click()
+        expect(heading(page, "引导写作")).to_be_visible()
+        button(page, "← 返回 Writing").click()
+        expect(editor).to_have_value(original)
+        assert opened()["draft"] == current
+    finally:
+        context.close()
+
+
+def verify_independent_submission_intents(browser, client, ui, expect):
+    base = "/api/v1/writing/sessions"
+    opened = lambda: client.post(base, json={"learner_id": LEARNER}).raise_for_status().json()
+    context = browser.new_context(service_workers="block")
+    try:
+        a, b = context.new_page(), context.new_page()
+        for page in (a, b):
+            page.goto(f"{ui}/learn/writing")
+            expect(page.locator("#writing-essay")).to_be_editable()
+        session = opened()
+        sid = session["session_id"]
+        draft_url = f"{base}/{sid}/draft"
+        draft = re.compile(re.escape(draft_url) + r"\?")
+        revisions = re.compile(re.escape(f"{base}/{sid}/revisions") + r"\?")
+        editor_a, editor_b = a.locator("#writing-essay"), b.locator("#writing-essay")
+
+        # Two real tabs start at one version. Winning tab B must not be
+        # overwritten, and A keeps its independent copy after the 409.
+        held = []
+        a.route(draft, lambda route: held.append(route))
+        with a.expect_request(lambda req: req.method == "PUT" and draft.search(req.url)):
+            editor_a.fill("A tab has an unsaved draft.")
+        editor_b.fill("B tab wins the concurrent draft save.")
+        expect(b.locator("#writing-save-status")).to_contain_text("服务器草稿已保存")
+        saved_b = opened()["draft"]
+        with a.expect_response(lambda reply: draft.search(reply.url)) as conflict:
+            held[0].continue_()
+        assert conflict.value.status == 409
+        a.unroute(draft)
+        expect(editor_a).to_have_value("A tab has an unsaved draft.")
+        expect(button(a, "使用服务器草稿")).to_be_enabled()
+        assert opened()["draft"] == saved_b
+        a_copy = a.evaluate("""() => Object.entries(localStorage).filter(([key, raw]) =>
+            key.startsWith('verbatrail.writing.draft.v2:') && JSON.parse(raw).body === 'A tab has an unsaved draft.')""")
+        assert len(a_copy) == 1
+        button(a, "使用服务器草稿").click()
+        expect(editor_a).to_have_value(saved_b["body"])
+
+        payloads = []
+        def interrupt(route, *, commit):
+            payloads.append(route.request.post_data_json)
+            if commit:
+                assert route.fetch().ok
+            route.abort("internetdisconnected")
+
+        initial_count = len(opened()["revisions"])
+        a.route(revisions, lambda route: interrupt(route, commit=True))
+        submit_a = button(a, "提交修订版" if initial_count else "提交作文")
+        expect(submit_a).to_be_enabled()
+        submit_a.click()
+        expect(button(a, "重试提交")).to_be_enabled()
+        first = payloads[0]
+        assert first["body"] == saved_b["body"] and len(opened()["revisions"]) == initial_count + 1
+        button(a, "开始或继续引导写作").click()
+        expect(heading(a, "引导写作")).to_be_visible()
+        a.unroute(revisions)
+
+        b.reload()
+        next_body = "B saved this separate body while submission A was pending."
+        editor_b.fill(next_body)
+        expect(b.locator("#writing-save-status")).to_contain_text("服务器草稿已保存")
+        assert opened()["draft"]["body"] == next_body
+        b.route(revisions, lambda route: interrupt(route, commit=False))
+        button(b, "提交修订版").click()
+        expect(button(b, "重试提交")).to_be_enabled()
+        second = payloads[1]
+        assert first["idempotency_key"] != second["idempotency_key"] and second["body"] == next_body
+
+        button(a, "← 返回 Writing").click()
+        expect(editor_a).to_have_value(next_body)
+        records = a.locator("[data-writing-intent]")
+        expect(records).to_have_count(2)
+        for payload in (first, second):
+            record = a.locator(f'[data-writing-intent="{payload["idempotency_key"]}"]')
+            expect(record.locator("pre")).to_have_text(payload["body"])
+            record.locator("summary").click()
+            with a.expect_request(lambda req: req.method == "POST" and revisions.search(req.url)) as replay:
+                record.get_by_role("button", name="重试此提交").click()
+            assert replay.value.post_data_json == payload
+            expect(record).to_have_count(0)
+        assert len(opened()["revisions"]) == initial_count + 2
+        assert opened()["draft"]["body"] == next_body
+        for row, payload in zip(opened()["revisions"][:2], (second, first), strict=True):
+            result = client.get(f"{base}/{sid}/revisions/{row['id']}").raise_for_status().json()
+            assert result["body"] == payload["body"]
+    finally:
+        context.close()
+
+
 def main():
     from playwright.sync_api import expect, sync_playwright
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--free-writing-only", action="store_true")
+    options = parser.parse_args()
 
     vite = FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"
     if not vite.is_file():
@@ -279,14 +648,19 @@ def main():
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch(executable_path=os.environ.get("CHROME_BIN"))
                     try:
-                        verify_drafts_and_tabs(browser, client, ui, expect)
-                        verify_lost_submit(browser, client, ui, expect, commit_before_loss=False)
-                        verify_lost_submit(browser, client, ui, expect, commit_before_loss=True)
-                        verify_training_and_transfer(browser, client, ui, expect)
-                        verify_storage_failure(browser, client, ui, expect)
+                        verify_free_writing_navigation(browser, client, ui, expect)
+                        verify_draft_reconciliation(browser, client, ui, expect)
+                        verify_independent_submission_intents(browser, client, ui, expect)
+                        if not options.free_writing_only:
+                            verify_drafts_and_tabs(browser, client, ui, expect)
+                            verify_lost_submit(browser, client, ui, expect, commit_before_loss=False)
+                            verify_lost_submit(browser, client, ui, expect, commit_before_loss=True)
+                            verify_training_and_transfer(browser, client, ui, expect)
+                            verify_storage_failure(browser, client, ui, expect)
                     finally:
                         browser.close()
-    print("Writing D4 browser scenarios completed.")
+    print("Free-writing recovery fault scenarios completed." if options.free_writing_only
+          else "Writing D4 browser and free-writing recovery fault scenarios completed.")
 
 
 if __name__ == "__main__":

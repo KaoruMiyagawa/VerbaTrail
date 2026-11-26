@@ -1,14 +1,12 @@
-const { spawn } = require('node:child_process');
-const { existsSync, statSync } = require('node:fs');
-const { isAbsolute, join } = require('node:path');
+const { execFile, spawn } = require('node:child_process');
+const { existsSync, lstatSync, realpathSync, statSync } = require('node:fs');
+const { isAbsolute, join, normalize, relative, sep } = require('node:path');
 const { createInterface } = require('node:readline');
 const { app, BrowserWindow, dialog, screen, shell } = require('electron');
 const { ensureDesktopBuild, output: build } = require('./build.cjs');
 
 const NAME = 'VerbaTrail';
 const APP_ID = 'VerbaTrail.Desktop';
-const PORT = 18191;
-const ORIGIN = `http://127.0.0.1:${PORT}`;
 const frontend = join(__dirname, '..');
 const project = join(frontend, '..');
 const icon = join(frontend, 'public', 'brand', 'verbatrail.ico');
@@ -17,14 +15,54 @@ const launchArgs = `"${frontend}"`;
 app.setName(NAME);
 app.setAppUserModelId(APP_ID);
 
-// Keep local development and desktop verification sessions out of the usual user data.
-const profile = process.env.VERBATRAIL_DESKTOP_PROFILE_DIR;
-if (profile) {
-  if (!isAbsolute(profile) || !statSync(profile, { throwIfNoEntry: false })?.isDirectory()) {
+const DAILY_PORT = 18191;
+
+function comparablePath(path) {
+  const normalized = normalize(path);
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+function containsPath(parent, child) {
+  const path = relative(parent, child);
+  return !isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`);
+}
+
+function checkIsolatedPaths(profile, daily) {
+  if (!profile || !isAbsolute(profile) || !statSync(profile, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error('隔离桌面数据目录必须是已存在的绝对路径。');
   }
-  app.setPath('userData', profile);
+  const isolated = realpathSync.native(profile);
+  const actual = comparablePath(isolated);
+  const usual = comparablePath(existsSync(daily) ? realpathSync.native(daily) : daily);
+  if (containsPath(usual, actual) || containsPath(actual, usual)) {
+    throw new Error('隔离桌面档案必须位于独立目录，不能使用日常档案或与其重叠。');
+  }
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    const info = lstatSync(join(isolated, `desktop.sqlite3${suffix}`), { throwIfNoEntry: false });
+    if (info && (!info.isFile() || info.nlink !== 1)) throw new Error('隔离档案的 SQLite 文件必须属于当前目录。');
+  }
+  const outDir = join(isolated, 'dist-desktop');
+  const outputInfo = lstatSync(outDir, { throwIfNoEntry: false });
+  if (outputInfo && !outputInfo.isDirectory()) throw new Error('隔离档案的构建目录不能使用链接。');
+  const { dev, ino } = statSync(isolated, { bigint: true });
+  return { profile: isolated, outDir, dev, ino };
 }
+
+function readDesktopConfig() {
+  const requestedProfile = process.env.VERBATRAIL_DESKTOP_PROFILE_DIR;
+  const port = process.env.VERBATRAIL_DESKTOP_PORT;
+  const daily = app.getPath('userData');
+  if (requestedProfile === undefined && port === undefined) return { port: DAILY_PORT, profile: daily, outDir: build };
+  if (!port || !/^\d+$/.test(port) || Number(port) < 1024 || Number(port) > 65535 || Number(port) === DAILY_PORT) {
+    throw new Error('隔离运行需要 1024–65535 范围内的独立端口。');
+  }
+  const paths = checkIsolatedPaths(requestedProfile, daily);
+  app.setPath('userData', paths.profile);
+  return { ...paths, port: Number(port), requestedProfile, daily };
+}
+
+const config = readDesktopConfig();
+const origin = `http://127.0.0.1:${config.port}`;
 
 let backend;
 let window;
@@ -53,8 +91,15 @@ function startBackend() {
   ].find(existsSync);
   if (!python) throw new Error('找不到 Python 虚拟环境。请按 Windows 快速启动指南安装后端依赖。');
 
-  const database = join(app.getPath('userData'), 'desktop.sqlite3').replaceAll('\\', '/');
-  backend = spawn(python, ['-m', 'scripts.desktop_server', build, String(PORT)], {
+  if (config.requestedProfile) {
+    const current = checkIsolatedPaths(config.requestedProfile, config.daily);
+    if (comparablePath(current.profile) !== comparablePath(config.profile) ||
+        current.dev !== config.dev || current.ino !== config.ino) {
+      throw new Error('隔离档案在构建期间已变化，后端未启动。');
+    }
+  }
+  const database = join(config.profile, 'desktop.sqlite3').replaceAll('\\', '/');
+  backend = spawn(python, ['-m', 'scripts.desktop_server', config.outDir, String(config.port)], {
     cwd: backendDir,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -64,7 +109,7 @@ function startBackend() {
       APP_ENV: 'development',
       API_V1_PREFIX: '/api/v1',
       DATABASE_URL: `sqlite:///${database}`,
-      CORS_ORIGINS: ORIGIN,
+      CORS_ORIGINS: origin,
       MODEL_PROVIDER: 'fake',
       MODEL_API_KEY: '',
       ALLOW_REMOTE_MODEL_CALLS: 'false',
@@ -103,7 +148,7 @@ function startBackend() {
 }
 
 async function openWindow() {
-  await ensureDesktopBuild({ electron: true });
+  await ensureDesktopBuild({ electron: true, outDir: config.outDir });
   await startBackend();
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   window = new BrowserWindow({
@@ -125,24 +170,51 @@ async function openWindow() {
     relaunchDisplayName: NAME,
   });
   window.on('page-title-updated', event => event.preventDefault());
+  window.once('closed', () => { window = null; });
   window.webContents.on('will-navigate', (event, url) => {
-    if (new URL(url).origin !== ORIGIN) event.preventDefault();
+    if (new URL(url).origin !== origin) event.preventDefault();
+  });
+  window.webContents.on('will-prevent-unload', event => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      message: '写作仍有未同步内容或待确认的提交',
+      detail: '你可以留在编辑器中保存草稿或确认提交。关闭窗口可能丢失只保存在当前窗口的内容。',
+      buttons: ['留在编辑器', '仍然离开'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault();
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.once('ready-to-show', () => window.show());
-  await window.loadURL(ORIGIN);
+  await window.loadURL(origin);
 }
 
-app.on('before-quit', event => {
-  if (!backend || quitting) return;
+app.on('will-quit', event => {
+  const child = backend;
+  if (!child) return;
   event.preventDefault();
+  if (quitting) return;
   quitting = true;
-  const timeout = setTimeout(() => app.quit(), 5000);
-  backend.once('close', () => {
-    clearTimeout(timeout);
+  const force = setTimeout(() => {
+    if (process.platform === 'win32' && child.pid && child.exitCode === null && child.signalCode === null) {
+      execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 2500 }, error => {
+        if (error && backend === child) child.kill();
+      });
+    } else {
+      child.kill('SIGKILL');
+    }
+  }, 5000);
+  const deadline = setTimeout(() => {
+    backend = null;
+    app.quit();
+  }, 8000);
+  child.once('close', () => {
+    clearTimeout(force);
+    clearTimeout(deadline);
     app.quit();
   });
-  backend.stdin.end();
+  child.stdin?.end();
 });
 app.on('window-all-closed', () => app.quit());
 

@@ -1,5 +1,5 @@
 export type PlannedSkillWorkspace = 'listening' | 'speaking' | 'writing';
-export type WorkspaceId = 'home' | 'reading' | 'learning' | 'assessment' | PlannedSkillWorkspace | 'diagnosis' | 'transfer' | 'review' | 'profile';
+export type WorkspaceId = 'home' | 'reading' | 'learning' | 'assessment' | 'writing-assessment' | PlannedSkillWorkspace | 'diagnosis' | 'transfer' | 'review' | 'profile';
 
 export const WORKSPACE_PATHS = {
   home: '/',
@@ -9,6 +9,7 @@ export const WORKSPACE_PATHS = {
   listening: '/learn/listening',
   speaking: '/learn/speaking',
   writing: '/learn/writing',
+  'writing-assessment': '/learn/writing/assessment',
   diagnosis: '/diagnosis',
   transfer: '/transfer',
   review: '/review',

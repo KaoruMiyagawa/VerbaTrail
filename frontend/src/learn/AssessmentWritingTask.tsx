@@ -184,8 +184,8 @@ function WritingAssessmentResult({ runId, learner, visible, onChanged, onOpenTra
   };
 
   const refreshRun = async () => {
-    try { await onChanged(runId); }
-    catch { if (mounted.current) setNotice('Writing 已保存。评估进度暂未刷新，重新读取即可同步。'); }
+    try { await onChanged(runId); if (mounted.current) setNotice(''); }
+    catch { if (mounted.current) setNotice('Writing 已保存。评估记录的进度暂未同步。'); }
   };
 
   const start = () => void perform(async () => {
@@ -363,7 +363,11 @@ function WritingAssessmentResult({ runId, learner, visible, onChanged, onOpenTra
     {error && <div className="focus-notice danger" role="alert">{error}
       <button type="button" disabled={busy} onClick={() => void refresh()}>重新读取 Writing</button>
     </div>}
-    {notice && <p role="status" className="assessment-writing-notice">{notice}</p>}
+    {notice && <div className="assessment-writing-notice">
+      <span role="status">{notice}</span>{' '}
+      <button type="button" className="focus-button-quiet" disabled={busy}
+        onClick={() => void perform(refreshRun)}>同步评估进度</button>
+    </div>}
     {recovery && (!task || task.task_status === 'not_started') && <section className="focus-card assessment-writing-recovery">
       <h2>本地恢复正文</h2>
       <p>服务器暂时不可用。以下正文只在此浏览器恢复区中，尚未确认已同步到服务端。</p>

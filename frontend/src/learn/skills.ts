@@ -61,7 +61,7 @@ export const SKILLS = {
     id: 'writing',
     label: 'Writing',
     localizedLabel: '写作',
-    description: '完成一套原创 Task 2 练习，从草稿到修订。',
+    description: '练习原创 Task 2，或进入引导写作完成诊断、修订和独立新题。',
     availability: 'implemented',
     workspace: 'writing',
     examVariants,

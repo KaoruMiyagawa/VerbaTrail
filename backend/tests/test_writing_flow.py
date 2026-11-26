@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.persistence.models import Attempt
+from app.persistence.models import Attempt, WritingDraft
 
 BASE = "/api/v1/writing/sessions"
 
@@ -91,3 +91,57 @@ def test_length_unicode_and_simultaneous_retry(client, session_factory):
     assert all(result.status_code == 200 for result in results)
     assert results[0].json() == results[1].json()
     assert len(open_session(client)["revisions"]) == 1
+
+
+def test_recovery_can_retire_a_draft_version_without_overwriting_text(client, session_factory):
+    sid = open_session(client)["session_id"]
+    assert save(client, sid, "A", 0).json()["version"] == 1
+    url = f"{BASE}/{sid}/draft"
+    learner = {"learner_id": "writer-a"}
+
+    def fence(body, version):
+        return client.put(url, params=learner, json={"body": body, "version": version, "advance_version": True})
+
+    assert fence("another tab's text", 1).status_code == 409
+    assert fence("A", 0).status_code == 409
+    response = fence("A", 1)
+    assert response.status_code == 200
+    assert response.json()["version"] == 2 and response.json()["body"] == "A"
+    assert save(client, sid, "delayed B", 1).status_code == 409
+    assert save(client, sid, "C", 2).json()["version"] == 3
+    assert fence("A", 2).status_code == 409
+    assert open_session(client)["draft"]["body"] == "C"
+
+
+@pytest.mark.parametrize(
+    ("body", "version", "advance_version", "status", "expected_body", "expected_version"),
+    [
+        pytest.param("A", 1, False, 409, "A", 2, id="stale-unchanged"),
+        pytest.param("A", 2, False, 200, "A", 2, id="current-unchanged"),
+        pytest.param("B", 1, False, 409, "A", 2, id="stale-changed"),
+        pytest.param("B", 2, False, 200, "B", 3, id="current-changed"),
+        pytest.param("A", 2, True, 200, "A", 3, id="current-advance"),
+    ],
+)
+def test_draft_save_requires_current_version(
+    client, session_factory, body, version, advance_version, status, expected_body, expected_version,
+):
+    sid = open_session(client)["session_id"]
+    assert save(client, sid, "Initial", 0).status_code == 200
+    initial = save(client, sid, "A", 1).raise_for_status().json()
+    assert (initial["body"], initial["version"]) == ("A", 2)
+
+    payload = {"body": body, "version": version}
+    if advance_version:
+        payload["advance_version"] = True
+    response = client.put(f"{BASE}/{sid}/draft", params={"learner_id": "writer-a"}, json=payload)
+    assert response.status_code == status, response.text
+    if status == 200:
+        result = response.json()
+        assert (result["body"], result["version"]) == (expected_body, expected_version)
+        if expected_version == initial["version"]:
+            assert result == initial
+
+    with session_factory() as db:
+        draft = db.get(WritingDraft, sid)
+        assert (draft.body, draft.version) == (expected_body, expected_version)

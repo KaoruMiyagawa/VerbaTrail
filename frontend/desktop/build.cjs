@@ -5,7 +5,6 @@ const { join, relative } = require('node:path');
 
 const frontend = join(__dirname, '..');
 const output = join(frontend, 'dist-desktop');
-const stamp = join(output, '.verbatrail-source');
 
 function sourceFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
@@ -49,15 +48,16 @@ function run(node, entry, args, env) {
   });
 }
 
-async function ensureDesktopBuild({ electron = false, force = false } = {}) {
+async function ensureDesktopBuild({ electron = false, force = false, outDir = output } = {}) {
   const source = fingerprint();
-  const index = join(output, 'index.html');
+  const index = join(outDir, 'index.html');
+  const stamp = join(outDir, '.verbatrail-source');
   if (!force && existsSync(index) && existsSync(stamp) && readFileSync(stamp, 'utf8') === source) return;
 
   console.log('正在更新 VerbaTrail 桌面前端…');
   const env = electron ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env;
   await run(process.execPath, ['typescript', 'bin', 'tsc'], ['-b'], env);
-  await run(process.execPath, ['vite', 'bin', 'vite.js'], ['build', '--mode', 'desktop'], env);
+  await run(process.execPath, ['vite', 'bin', 'vite.js'], ['build', '--mode', 'desktop', '--outDir', outDir], env);
   if (!existsSync(index) || fingerprint() !== source) {
     throw new Error('桌面前端构建期间源码已变化或缺少入口文件。请重新打开 VerbaTrail。');
   }

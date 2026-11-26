@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from './api/client';
 import { fetchBackendHealth } from './api/health';
 import { AppShell } from './app-shell/AppShell';
@@ -40,6 +40,7 @@ export const App: React.FC = () => {
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>(() =>
     resolveWorkspaceFromPath(window.location.pathname),
   );
+  const writingNavigationGuard = useRef<(() => boolean) | null>(null);
   const [healthState, setHealthState] = useState<HealthConnectionState>({
     kind: 'loading',
   });
@@ -97,13 +98,19 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const handlePopState = () => {
-      setActiveWorkspace(resolveWorkspaceFromPath(window.location.pathname));
+      const next = resolveWorkspaceFromPath(window.location.pathname);
+      if (activeWorkspace === 'writing' && next !== activeWorkspace && writingNavigationGuard.current?.() === false) {
+        window.history.pushState({}, '', WORKSPACE_PATHS[activeWorkspace]);
+        return;
+      }
+      setActiveWorkspace(next);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [activeWorkspace]);
 
   const navigateWorkspace = (workspace: WorkspaceId) => {
+    if (activeWorkspace === 'writing' && workspace !== activeWorkspace && writingNavigationGuard.current?.() === false) return;
     const path = WORKSPACE_PATHS[workspace];
     if (window.location.pathname !== path) {
       window.history.pushState({}, '', path);
@@ -190,12 +197,13 @@ export const App: React.FC = () => {
       onChangeUiMode={dataMode === 'demo' ? setUiMode : undefined}
       onResetProgression={dataMode === 'demo' ? handleResetToStageOne : undefined}
     >
-      {activeWorkspace === 'assessment' ? (
-        <AssessmentWorkspace onNavigate={navigateWorkspace} />
+      {activeWorkspace === 'assessment' || activeWorkspace === 'writing-assessment' ? (
+        <AssessmentWorkspace key={activeWorkspace} onNavigate={navigateWorkspace}
+          writingOnly={activeWorkspace === 'writing-assessment'} />
       ) : activeWorkspace === 'speaking' ? (
         <SpeakingWorkspace onNavigate={navigateWorkspace} />
       ) : activeWorkspace === 'writing' ? (
-        <WritingWorkspace onNavigate={navigateWorkspace} />
+        <WritingWorkspace onNavigate={navigateWorkspace} navigationGuard={writingNavigationGuard} />
       ) : activeWorkspace === 'reading' ? (
         <ReadingWorkspace onNavigate={navigateWorkspace} />
       ) : plannedSkill ? (

@@ -11,16 +11,19 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
+from alembic.script import ScriptDirectory
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 from app.config import Settings
 from app.persistence.database import create_db_engine
-from app.persistence.migrations_runner import upgrade_database
+from app.persistence.migrations_runner import get_alembic_config, upgrade_database
 from app.content.writing_initial_assessment import PROMPT, TASK_VERSION
+from scripts.writing_d4_harness import stop_local_process as stop
 
 ESSAY = ("Community gardens can bring neighbours together and provide fresh food. "
          "They also teach children where food comes from.\n\n"
@@ -57,18 +60,8 @@ def wait_for(base: str, process: subprocess.Popen, log_path: Path) -> None:
     raise TimeoutError(f"Uvicorn did not become ready; see {log_path}")
 
 
-def stop(process: subprocess.Popen) -> None:
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=10)
-
-
 def run() -> dict:
-    with tempfile.TemporaryDirectory(prefix="verbatrail-writing-http-", ignore_cleanup_errors=True) as temp:
+    with tempfile.TemporaryDirectory(prefix="verbatrail-writing-http-", ignore_cleanup_errors=True) as temp, ExitStack() as cleanup:
         root = Path(temp)
         db_path = root / "isolated.sqlite3"
         log_path = root / "uvicorn.log"
@@ -86,12 +79,13 @@ def run() -> dict:
         env = os.environ.copy()
         env.update({"APP_ENV": "testing", "DATABASE_URL": db_url, "MODEL_PROVIDER": "fake",
                     "ALLOW_REMOTE_MODEL_CALLS": "false", "PYTHONPATH": str(BACKEND)})
-        log_handle = log_path.open("w", encoding="utf-8")
+        log_handle = cleanup.enter_context(log_path.open("w", encoding="utf-8"))
 
         def start() -> subprocess.Popen:
             child = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
                                       "--port", str(port), "--log-level", "warning"], cwd=BACKEND,
                                      env=env, stdout=log_handle, stderr=subprocess.STDOUT)
+            cleanup.callback(stop, child)
             wait_for(base, child, log_path)
             return child
 
@@ -176,10 +170,8 @@ def run() -> dict:
                       for table in ("assessment_runs", "assessment_tasks", "assessment_writing_drafts",
                                     "assessment_writing_submissions", "writing_drafts", "writing_revisions")}
             head = db.execute("select version_num from alembic_version").fetchone()[0]
-        assert head == "0013_writing_assessment"
+        assert head == ScriptDirectory.from_config(get_alembic_config()).get_current_head()
         assert counts["assessment_writing_submissions"] == 1 and counts["writing_revisions"] == 0
-        stop(process)
-        log_handle.close()
         return {"result": "PASS", "base_url": "real Uvicorn / HTTP", "assessment_run_id": run_id,
                 "submission_id": restored["submission"]["submission_id"], "recovery": "request response discarded; process restarted; GET and idempotent replay restored same evidence",
                 "checks": ["isolated SQLite migration", "bad request leaves no submission", "start pins task version",
