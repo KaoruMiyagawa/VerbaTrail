@@ -30,6 +30,9 @@ function SkillTask({runId,skill,visible,onChanged}:{runId:string;skill:Assessmen
  const start=()=>void action(async()=>{accept(await(skill==='reading'?assessmentApi.start(runId,learner):assessmentApi.startListening(runId,learner)));await onChanged(runId);});
  const submit=()=>void action(async()=>{if(!task?.task_version)return;const pending=`assessment:submit:${learner}:${runId}:${skill}:${task.task_version}`;const prior=localStorage.getItem(pending),id=prior||key();localStorage.setItem(pending,id);const next=await submitWithRecovery<Task>(read,()=>skill==='reading'?assessmentApi.submit(runId,learner,draft,id):assessmentApi.submitListening(runId,learner,draft,id),!!prior);accept(next);if(next.task_status==='completed')localStorage.removeItem(pending);await onChanged(runId);});
  const done=task?.task_status==='completed',label=skill==='reading'?'Reading':'Listening';
+ const audioSrc=task && 'audio_url' in task && task.audio_url
+  ? new URL(task.audio_url,`${getApiBaseUrl() || window.location.origin}/`).href
+  : undefined;
  return <div hidden={!visible} data-assessment-skill={skill}>
  {busy && <p role="status">正在读取或保存 {label}…</p>}
  {error && <div role="alert" className="focus-card">{error} <button disabled={busy} onClick={()=>void action(async()=>{accept(await read());await onChanged(runId);})}>重新连接 {label}</button></div>}
@@ -38,7 +41,7 @@ function SkillTask({runId,skill,visible,onChanged}:{runId:string;skill:Assessmen
  {task.repeated_exposure && <p>重复曝光：你之前接触过相同材料，结果不能作为全新独立测量。</p>}
  {'diagnostic_quality' in task && task.diagnostic_quality==='legacy_answer_position_biased' && <p>旧版题目设计存在答案位置偏差，请谨慎解读。</p>}
  {'passage' in task && <article lang="en" style={{whiteSpace:'pre-wrap',lineHeight:1.8,maxWidth:'75ch'}}>{task.passage}</article>}
- {'audio_url' in task && task.audio_url && <><audio ref={audio} controls preload="metadata" aria-label="Listening 初始评估音频" style={{width:'100%',maxWidth:600}} src={new URL(task.audio_url,getApiBaseUrl()+'/').href} onError={()=>setAudioError('音频无法加载，请检查连接后重试。')} onCanPlay={()=>setAudioError('')}/>{audioError && <p role="alert">{audioError} <button onClick={()=>audio.current?.load()}>重新加载音频</button></p>}</>}
+ {audioSrc && <><audio ref={audio} controls preload="metadata" aria-label="Listening 初始评估音频" style={{width:'100%',maxWidth:600}} src={audioSrc} onError={()=>setAudioError('音频无法加载，请检查连接后重试。')} onCanPlay={()=>setAudioError('')}/>{audioError && <p role="alert">{audioError} <button onClick={()=>audio.current?.load()}>重新加载音频</button></p>}</>}
  <p>{done?`本次答对 ${task.correct_count} / ${task.questions.length} 题`:'你的选择作为本地草稿保存在此浏览器。'}</p>
  {task.questions.map((q,i)=><fieldset key={q.question_id} disabled={busy||done} style={{margin:'1.5rem 0',minWidth:0}}><legend lang="en">{i+1}. {q.prompt}</legend>{q.options.map(option=><label key={option} style={{display:'flex',gap:8,margin:'0.7rem 0'}}><input type="radio" name={q.question_id} checked={(done?q.answer:draft[q.question_id])===option} onChange={()=>{if(!task.task_version)return;const next={...draft,[q.question_id]:option};setDraft(next);localStorage.setItem(draftKey(learner,runId,skill,task.task_version),JSON.stringify(next));}}/><span lang="en">{option}</span></label>)}{done && <div><p>你的答案：{q.answer} · {q.is_correct?'正确':'错误'}</p><p>正确答案：{q.correct_answer}</p><p>{q.explanation}</p><p>证据有效性：{q.evidence_validity}</p></div>}</fieldset>)}
  {!done && <button className="focus-button" disabled={busy||task.questions.some(q=>!q.options.includes(draft[q.question_id]))} onClick={submit}>提交作答</button>}
