@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { ApiClientError } from '../api/client';
 import {
-  getWritingRevision, openWriting, saveWritingDraft, submitWriting,
-  type WritingRevision, type WritingSession, type WritingSubmission,
+  getWritingRevision, getWritingSession, listWritingTasks, openWriting, saveWritingDraft, submitWriting,
+  type WritingRevision, type WritingSession, type WritingSubmission, type WritingTaskCard,
 } from '../api/writing';
 import type { WorkspaceId } from '../app-shell/navigation';
+import { useApiResource } from '../learning-workspace/useApiResource';
 import { compareWriting, countWritingWords } from './writingText';
 import {
   clearOwnWritingDraft, clearWritingIntent, hasWritingIntent, inspectWritingRecovery, ownDraftKey,
@@ -18,31 +19,81 @@ type WritingNavigationProps = { onNavigate: Navigate; navigationGuard: MutableRe
 
 const formatDate = (value: string) => new Date(value).toLocaleString();
 const isConflict = (error: unknown) => error instanceof ApiClientError && error.status === 409;
+const selectedTaskKey = 'verbatrail.writing.selected-task';
+const questionTypes: Record<WritingTaskCard['question_type'], string> = {
+  discussion: '双边讨论', opinion: '观点论述', advantages_disadvantages: '利弊分析',
+  problem_solution: '问题与解决方案', two_part: '双问题',
+};
+const taskProgress: Record<WritingTaskCard['status'], string> = {
+  not_started: '未开始', draft: '草稿中', submitted: '已有正式提交',
+};
 
 export function WritingWorkspace({ onNavigate, navigationGuard }: WritingNavigationProps) {
-  const [session, setSession] = useState<WritingSession | null>(null);
-  const [reload, setReload] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [taskId, setTaskId] = useState<string | null>(() => {
+    try { return sessionStorage.getItem(selectedTaskKey); } catch { return null; }
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setFailed(false);
-    openWriting(controller.signal).then(value => {
-      if (!controller.signal.aborted) setSession(value);
-    }).catch(() => {
-      if (!controller.signal.aborted) setFailed(true);
-    });
-    return () => controller.abort();
-  }, [reload]);
+  function selectTask(next: string | null) {
+    if (navigationGuard.current?.() === false) return;
+    try {
+      if (next) sessionStorage.setItem(selectedTaskKey, next);
+      else sessionStorage.removeItem(selectedTaskKey);
+    } catch { /* The catalogue remains available when the tab cannot remember its selection. */ }
+    setTaskId(next);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 
   return <div className="learn-page writing-page">
-    {session ? <WritingEditor key={session.session_id} session={session} onNavigate={onNavigate} navigationGuard={navigationGuard} /> : <>
-      <WritingHeader onNavigate={onNavigate} />
-      {failed ? <div className="focus-notice danger" role="alert">暂时无法打开写作。已保存的草稿仍可在连接恢复后读取。
-        <button className="focus-button-quiet" onClick={() => setReload(n => n + 1)}>重试打开</button>
-      </div> : <p role="status">正在加载写作练习…</p>}
-    </>}
+    {taskId
+      ? <WritingTaskWorkspace key={taskId} taskId={taskId} onBrowse={() => selectTask(null)}
+          onNavigate={onNavigate} navigationGuard={navigationGuard} />
+      : <WritingCatalogue onNavigate={onNavigate} onSelect={selectTask} />}
   </div>;
+}
+
+function WritingCatalogue({ onNavigate, onSelect }: { onNavigate: Navigate; onSelect: (id: string) => void }) {
+  const { state, retry } = useApiResource(listWritingTasks);
+  return <>
+    <WritingHeader onNavigate={onNavigate} />
+    <section aria-labelledby="writing-catalogue-title">
+      <h2 id="writing-catalogue-title">自由写作练习</h2>
+      <p>选择一道 VerbaTrail 原创 Task 2 题目。</p>
+      {state.status === 'success' ? <ul className="writing-catalogue">
+        {state.data.map(task => <li key={task.task_id} className="focus-card focus-card-quiet">
+          <article aria-labelledby={`writing-card-${task.task_id}`}>
+            <p className="writing-task-meta">{task.theme} · {questionTypes[task.question_type]}</p>
+            <h3 id={`writing-card-${task.task_id}`} lang="en">{task.title}</h3>
+            <div className="writing-toolbar">
+              <span>{taskProgress[task.status]}</span>
+              <button className="focus-button-secondary" type="button" onClick={() => onSelect(task.task_id)}>
+                {task.status === 'not_started' ? '开始写作' : '继续写作'}
+              </button>
+            </div>
+          </article>
+        </li>)}
+      </ul> : state.status === 'error' ? <p className="focus-notice danger" role="alert">
+        暂时无法读取题目列表。<button className="focus-button-quiet" onClick={() => void retry()}>重新加载题目</button>
+      </p> : <p role="status">正在读取写作题目…</p>}
+    </section>
+  </>;
+}
+
+function WritingTaskWorkspace({ taskId, onBrowse, ...navigation }: WritingNavigationProps & {
+  taskId: string;
+  onBrowse: () => void;
+}) {
+  const load = useCallback((signal: AbortSignal) => openWriting(signal, taskId), [taskId]);
+  const { state, retry } = useApiResource(load);
+  if (state.status === 'success') {
+    return <WritingEditor key={state.data.session_id} session={state.data} onBrowse={onBrowse} {...navigation} />;
+  }
+  return <>
+    <WritingHeader onNavigate={navigation.onNavigate} />
+    <button className="focus-button-quiet" onClick={onBrowse}>← 返回题目列表</button>
+    {state.status === 'error' ? <p className="focus-notice danger" role="alert">
+      暂时无法打开这道题。<button className="focus-button-quiet" onClick={() => void retry()}>重试打开</button>
+    </p> : <p role="status">正在加载写作练习…</p>}
+  </>;
 }
 
 function WritingHeader({ onNavigate, notice }: { onNavigate: Navigate; notice?: string }) {
@@ -57,13 +108,15 @@ function WritingHeader({ onNavigate, notice }: { onNavigate: Navigate; notice?: 
       <p>提交一篇原创 Task 2 作文后，可查看原文引用、回答追问、练习修订，再用新题检验本次练习。</p>
       <button className="focus-button" onClick={() => onNavigate('writing-assessment')}>开始或继续引导写作</button>
       {notice && <p className="focus-notice warning" role="alert">{notice}</p>}
-      <p>引导写作使用已有的初始评估记录。下方自由练习有自己的题目、草稿和提交历史。</p>
+      <p>引导写作使用已有的初始评估记录。自由练习按题目保存草稿和提交历史。</p>
     </section>
-    <h2>自由写作练习</h2>
   </>;
 }
 
-function WritingEditor({ session, onNavigate, navigationGuard }: WritingNavigationProps & { session: WritingSession }) {
+function WritingEditor({ session, onBrowse, onNavigate, navigationGuard }: WritingNavigationProps & {
+  session: WritingSession;
+  onBrowse: () => void;
+}) {
   const { session_id: id, task } = session;
   const [recovery, setRecovery] = useState(() => inspectWritingRecovery(id));
   const [restored] = useState(() => restoreWritingDraft(id, session.draft, recovery.drafts));
@@ -210,7 +263,7 @@ function WritingEditor({ session, onNavigate, navigationGuard }: WritingNavigati
         await writeDraft(baseVersion.current);
         return;
       }
-      const view = await openWriting();
+      const view = await getWritingSession(id);
       const observed = view.draft;
       if (observed.version < unknown) throw new Error('Draft version moved backward.');
       // A read at the old version could precede the lost write. Advance it
@@ -280,7 +333,7 @@ function WritingEditor({ session, onNavigate, navigationGuard }: WritingNavigati
       if (pendingIntent.current?.idempotency_key === intent.idempotency_key) updatePending(null);
       refreshRecovery();
       try {
-        const updated = await openWriting();
+        const updated = await getWritingSession(id);
         setRevisions(updated.revisions);
         const checked = updated.draft;
         if (checked.version <= intent.version || checked.version <= (uncertainVersion.current ?? -1)) {
@@ -336,7 +389,7 @@ function WritingEditor({ session, onNavigate, navigationGuard }: WritingNavigati
     working.current = 'refresh';
     setBusy('refresh');
     try {
-      const updated = await openWriting();
+      const updated = await getWritingSession(id);
       setRevisions(updated.revisions);
       if (useLocal && currentBody.current !== updated.draft.body) {
         // The user explicitly chose local text over the latest server draft.
@@ -386,11 +439,16 @@ function WritingEditor({ session, onNavigate, navigationGuard }: WritingNavigati
 
   return <>
     <WritingHeader onNavigate={onNavigate} notice={leaveNotice} />
+    <button className="focus-button-quiet" onClick={onBrowse}>← 返回题目列表</button>
     <section className="focus-card focus-card-quiet writing-task" aria-labelledby="writing-task-title">
       <h2 id="writing-task-title" lang="en">{task.title}</h2>
       <p lang="en">{task.prompt}</p>
       <p lang="en">{task.instruction}</p>
-      <p>请用英语讨论双方观点并给出自己的看法。建议至少 {task.suggested_words} 词。</p>
+      <p>请用英语作答。建议至少 {task.suggested_words} 词。</p>
+      <details className="focus-disclosure">
+        <summary>本题写作自查</summary>
+        <ul>{task.checklist.map(item => <li key={item}>{item}</li>)}</ul>
+      </details>
     </section>
     <form className="focus-card writing-editor" onSubmit={event => { event.preventDefault(); void submit(); }}>
       <div className="writing-toolbar">
@@ -505,10 +563,6 @@ function WritingEditor({ session, onNavigate, navigationGuard }: WritingNavigati
         </div>}
       </> : <p>提交后可以查看文本检测结果和每一版的正文。</p>}
       <p><strong>尚未评估：</strong>论证、内容质量、词汇、语法准确性和 IELTS Band。</p>
-      <details className="focus-disclosure">
-        <summary>通用 Task 2 写作自查</summary>
-        <ul>{task.checklist.map(item => <li key={item}>{item}</li>)}</ul>
-      </details>
     </section>
   </>;
 }

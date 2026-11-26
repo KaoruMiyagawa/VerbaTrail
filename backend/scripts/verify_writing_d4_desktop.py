@@ -17,7 +17,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from app.content.writing_initial_assessment import PROMPT
 from scripts.verify_writing_d4_browser import (
-    ESSAY_EDITOR, FRONTEND, LEARNER, REVISION_EDITOR, TRANSFER_EDITOR, button, heading,
+    ESSAY_EDITOR, FRONTEND, LEARNER, REVISION_EDITOR, TRANSFER_EDITOR, button, heading, open_free_writing_task,
 )
 from scripts.writing_d4_harness import (
     RUNS, WritingRun, local_port, local_process, scratch, wait_http, wait_until,
@@ -241,6 +241,7 @@ def verify_cancel_app_quit(playwright, executable, profile, port):
 
 def verify_stay_then_quit(page, api, pid, inspector_port):
     page.get_by_role("link", name="Writing 写作 可练习 进入写作").click()
+    open_free_writing_task(page)
     editor = page.locator("#writing-essay")
     expect(editor).to_be_editable()
     page.evaluate("""() => {
@@ -293,6 +294,7 @@ def verify_forced_cleanup(playwright, executable, profile, port):
 
 def open_guided(page, *, submit_free_practice=False):
     page.get_by_role("link", name="Writing 写作 可练习 进入写作").click()
+    open_free_writing_task(page)
     expect(heading(page, "Writing · 写作")).to_be_visible()
     expect(page.locator("#writing-essay")).to_be_editable()
     expect(heading(page, "提交历史与反馈")).to_be_visible()

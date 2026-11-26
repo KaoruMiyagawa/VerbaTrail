@@ -10,6 +10,15 @@ export interface WritingTask {
   checklist: string[];
 }
 
+export interface WritingTaskCard {
+  task_id: string;
+  version: string;
+  title: string;
+  theme: string;
+  question_type: 'discussion' | 'opinion' | 'advantages_disadvantages' | 'problem_solution' | 'two_part';
+  status: 'not_started' | 'draft' | 'submitted';
+}
+
 export interface WritingDraft {
   body: string;
   version: number;
@@ -48,14 +57,23 @@ export interface WritingSession {
 
 type DraftInput = Pick<WritingDraft, 'body' | 'version'>;
 export type WritingSubmission = DraftInput & { idempotency_key: string };
-const BASE = '/api/v1/writing/sessions';
+const ROOT = '/api/v1/writing';
+const BASE = ROOT + '/sessions';
 const LEARNER = 'default_learner';
 const query = new URLSearchParams({ learner_id: LEARNER });
 
-export function openWriting(signal?: AbortSignal) {
+export function listWritingTasks(signal?: AbortSignal) {
+  return apiRequest<WritingTaskCard[]>(`${ROOT}/tasks?${query}`, { signal });
+}
+
+export function openWriting(signal?: AbortSignal, taskId?: string) {
   return apiRequest<WritingSession>(BASE, {
-    method: 'POST', body: JSON.stringify({ learner_id: LEARNER }), signal,
+    method: 'POST', body: JSON.stringify({ learner_id: LEARNER, task_id: taskId }), signal,
   });
+}
+
+export function getWritingSession(session: string) {
+  return apiRequest<WritingSession>(`${BASE}/${encodeURIComponent(session)}?${query}`);
 }
 
 export function saveWritingDraft(session: string, input: DraftInput & { advance_version?: boolean }) {

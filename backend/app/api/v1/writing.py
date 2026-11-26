@@ -12,46 +12,28 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db
+from app.content.writing_practice import DEFAULT_TASK_ID, MAX_LENGTH, TASKS, QuestionType, Task
 from app.persistence.models import KnowledgeTopic, LearningSession, WritingDraft, WritingRevision, utc_now
 
 router = APIRouter(prefix="/writing", tags=["writing"])
-TOPIC_ID = "ielts-writing-task-2-shared-spaces"
 LEARNER = "default_learner"
-MAX_LENGTH = 20000
 WORD = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*")
+LearnerQuery = Annotated[str, Query(min_length=1, max_length=64)]
+TaskStatus = Literal["not_started", "draft", "submitted"]
 
 
-class Task(BaseModel):
+class TaskCard(BaseModel):
+    task_id: str
     version: str
     title: str
-    prompt: str
-    instruction: str
-    suggested_words: int
-    max_characters: int
-    checklist: list[str]
-
-
-TASK = Task(
-    version="writing-shared-spaces-v1",
-    title="Shared spaces for neighbourhoods",
-    prompt=(
-        "Some local councils turn unused land into community gardens, while others use it "
-        "for outdoor sports facilities. Discuss both views and give your own opinion."
-    ),
-    instruction="Give reasons for your answer and include relevant examples from your knowledge or experience.",
-    suggested_words=250,
-    max_characters=MAX_LENGTH,
-    checklist=[
-        "我是否分别解释了社区花园和户外运动设施各自的价值？",
-        "我的观点是否清楚，理由和例子是否直接支持它？",
-        "每段是否围绕一个清楚的重点展开？",
-        "我是否通读了全文并检查容易混淆的措辞和句子？",
-    ],
-)
+    theme: str
+    question_type: QuestionType
+    status: TaskStatus
 
 
 class OpenRequest(BaseModel):
     learner_id: str = Field(default=LEARNER, min_length=1, max_length=64)
+    task_id: str = Field(default=DEFAULT_TASK_ID, min_length=1, max_length=64)
 
 
 class DraftInput(BaseModel):
@@ -139,8 +121,17 @@ def _owned_draft(db: Session, session_id: str, learner_id: str) -> WritingDraft:
     return draft
 
 
-def _session_id(learner_id: str) -> str:
-    return "writ_" + sha256(f"{TASK.version}:{learner_id}".encode()).hexdigest()[:40]
+def _session_id(task_version: str, learner_id: str) -> str:
+    return "writ_" + sha256(f"{task_version}:{learner_id}".encode()).hexdigest()[:40]
+
+
+def _session_view(db: Session, draft: WritingDraft) -> SessionView:
+    rows = db.scalars(select(WritingRevision).where(WritingRevision.session_id == draft.session_id)
+                      .order_by(WritingRevision.number.desc()))
+    return SessionView(
+        session_id=draft.session_id, task=Task.model_validate(draft.task_snapshot), draft=_draft_view(draft),
+        revisions=[_revision_summary(row) for row in rows],
+    )
 
 
 def _advance_draft(db: Session, draft: WritingDraft, payload: DraftInput) -> int:
@@ -149,23 +140,47 @@ def _advance_draft(db: Session, draft: WritingDraft, payload: DraftInput) -> int
     ).values(body=payload.body, version=payload.version + 1, updated_at=utc_now())).rowcount
 
 
+@router.get("/tasks")
+def list_tasks(db: Session = Depends(get_db), learner_id: LearnerQuery = LEARNER) -> list[TaskCard]:
+    ids = {task.task_id: _session_id(task.version, learner_id) for task in TASKS.values()}
+    has_submission = select(WritingRevision.id).where(WritingRevision.session_id == WritingDraft.session_id).exists()
+    rows = db.execute(select(WritingDraft.session_id, has_submission).join(LearningSession).where(
+        LearningSession.learner_id == learner_id, WritingDraft.session_id.in_(ids.values()),
+    ))
+    progress: dict[str, TaskStatus] = {
+        session_id: "submitted" if submitted else "draft" for session_id, submitted in rows
+    }
+    return [
+        TaskCard(
+            task_id=task.task_id, version=task.version, title=task.title,
+            theme=task.theme, question_type=task.question_type,
+            status=progress.get(ids[task.task_id], "not_started"),
+        )
+        for task in TASKS.values()
+    ]
+
+
 @router.post("/sessions")
 def open_session(payload: OpenRequest, db: Session = Depends(get_db)) -> SessionView:
-    session_id = _session_id(payload.learner_id)
+    task = TASKS.get(payload.task_id)
+    if task is None:
+        raise HTTPException(404, "Writing task was not found.")
+    session_id = _session_id(task.version, payload.learner_id)
+    topic_id = f"ielts-writing-task-2-{task.task_id}"
     draft = db.get(WritingDraft, session_id)
     # Concurrent opens can race on either the shared topic or the deterministic session ID.
     for attempt in range(2):
         if draft is not None:
             break
         try:
-            if db.get(KnowledgeTopic, TOPIC_ID) is None:
-                db.add(KnowledgeTopic(id=TOPIC_ID, slug=TOPIC_ID, domain_code="ielts_writing",
-                                      title="IELTS Writing Task 2", summary=TASK.title))
+            if db.get(KnowledgeTopic, topic_id) is None:
+                db.add(KnowledgeTopic(id=topic_id, slug=topic_id, domain_code="ielts_writing",
+                                      title="IELTS Writing Task 2", summary=task.title))
                 db.flush()
             db.add(LearningSession(id=session_id, learner_id=payload.learner_id,
-                                   topic_id=TOPIC_ID, exam_spec_version=TASK.version))
+                                   topic_id=topic_id, exam_spec_version=task.version))
             db.flush()
-            draft = WritingDraft(session_id=session_id, task_snapshot=TASK.model_dump())
+            draft = WritingDraft(session_id=session_id, task_snapshot=task.model_dump())
             db.add(draft)
             db.commit()
         except IntegrityError:
@@ -174,15 +189,12 @@ def open_session(payload: OpenRequest, db: Session = Depends(get_db)) -> Session
             if draft is None and attempt == 1:
                 raise
 
-    rows = db.scalars(select(WritingRevision).where(WritingRevision.session_id == session_id)
-                      .order_by(WritingRevision.number.desc()))
-    return SessionView(
-        session_id=session_id, task=Task.model_validate(draft.task_snapshot), draft=_draft_view(draft),
-        revisions=[_revision_summary(row) for row in rows],
-    )
+    return _session_view(db, draft)
 
 
-LearnerQuery = Annotated[str, Query(min_length=1, max_length=64)]
+@router.get("/sessions/{session_id}")
+def get_session(session_id: str, db: Session = Depends(get_db), learner_id: LearnerQuery = LEARNER) -> SessionView:
+    return _session_view(db, _owned_draft(db, session_id, learner_id))
 
 
 @router.put("/sessions/{session_id}/draft")

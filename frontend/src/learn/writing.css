@@ -27,6 +27,38 @@
   line-height: 1.55;
 }
 
+.writing-catalogue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 14px;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.writing-catalogue li {
+  margin: 0;
+}
+
+.writing-catalogue article {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  height: 100%;
+}
+
+.writing-catalogue h3 {
+  margin: 0;
+  font-family: var(--vt-serif);
+  font-size: 1.25rem;
+}
+
+.writing-task-meta {
+  margin: 0;
+  color: var(--focus-muted);
+  font-size: .875rem;
+}
+
 .writing-editor,
 .writing-history {
   display: grid;

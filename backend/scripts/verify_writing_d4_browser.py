@@ -22,6 +22,7 @@ WRITING_TAB = '[data-assessment-skill="writing"]'
 ESSAY_EDITOR = "#assessment-writing-body"
 REVISION_EDITOR = "#writing-practice-revision"
 TRANSFER_EDITOR = "#writing-transfer-body"
+DEFAULT_FREE_TASK = "Shared spaces for neighbourhoods"
 
 
 def button(page, label):
@@ -30,6 +31,15 @@ def button(page, label):
 
 def heading(page, label):
     return page.get_by_role("heading", name=label, exact=True)
+
+
+def open_free_writing_task(page, title=DEFAULT_FREE_TASK):
+    card = page.get_by_role("article", name=title, exact=True)
+    task = heading(page, title).and_(page.locator("#writing-task-title"))
+    card.or_(task).wait_for()
+    if card.is_visible():
+        card.get_by_role("button").click()
+    task.wait_for()
 
 
 def create_runs(client, count):
@@ -268,6 +278,7 @@ def verify_free_writing_navigation(browser, client, ui, expect):
         page = context.new_page()
         page.goto(ui, wait_until="domcontentloaded")
         page.get_by_role("link", name="Writing 写作 可练习 进入写作").click()
+        open_free_writing_task(page)
         page.evaluate("""() => {
             const original = Storage.prototype.setItem;
             Storage.prototype.setItem = function(key, value) {
@@ -462,6 +473,7 @@ def verify_draft_reconciliation(browser, client, ui, expect):
         original = "A. This is the text the writer wants to keep."
         current = client.put(url, json={"body": original, "version": session["draft"]["version"]}).raise_for_status().json()
         page.goto(f"{ui}/learn/writing")
+        open_free_writing_task(page)
         page.evaluate("""() => {
             const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
             const isDraft = key => key.startsWith('verbatrail.writing.draft.v2:');
@@ -542,6 +554,7 @@ def verify_independent_submission_intents(browser, client, ui, expect):
         a, b = context.new_page(), context.new_page()
         for page in (a, b):
             page.goto(f"{ui}/learn/writing")
+            open_free_writing_task(page)
             expect(page.locator("#writing-essay")).to_be_editable()
         session = opened()
         sid = session["session_id"]
