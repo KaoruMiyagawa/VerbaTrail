@@ -35,7 +35,7 @@ export const SKILLS = {
     availability: 'implemented',
     workspace: 'listening',
     examVariants,
-    availableCapabilities: ['原创音频播放', '听力选择题', '服务端评分与逐题解释', '音频时间锚点', '共享学习历史'],
+    availableCapabilities: ['原创音频练习', '逐题解析与片段回听', '错题追问与专项精听', '独立迁移', '学习历史'],
   },
   speaking: {
     id: 'speaking',

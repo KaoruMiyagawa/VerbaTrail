@@ -540,6 +540,34 @@ class Attempt(Base):
     question: Mapped["Question"] = relationship(back_populates="attempts")
 
 
+class ListeningTutorial(Base):
+    """One recorded teaching sequence per immutable Listening attempt."""
+
+    __tablename__ = "listening_tutorials"
+    __table_args__ = (
+        UniqueConstraint("transfer_exposure_key", name="uq_listening_transfer_exposure"),
+        CheckConstraint("(practice_id IS NULL) = (probe_answer IS NULL)", name="ck_listening_practice_assignment"),
+        CheckConstraint("practice_answer IS NULL OR (practice_id IS NOT NULL AND practice_answer BETWEEN 0 AND 2)",
+                        name="ck_listening_practice_answer"),
+        CheckConstraint("(transfer_id IS NULL) = (transfer_exposure_key IS NULL)"
+                        " AND (transfer_id IS NULL OR practice_answer IS NOT NULL)",
+                        name="ck_listening_transfer_assignment"),
+        CheckConstraint("transfer_answer IS NULL OR (transfer_id IS NOT NULL AND transfer_answer BETWEEN 0 AND 2)",
+                        name="ck_listening_transfer_answer"),
+    )
+
+    source_attempt_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("attempts.id", ondelete="RESTRICT"), primary_key=True,
+    )
+    content_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    probe_answer: Mapped[str | None] = mapped_column(String(24))
+    practice_id: Mapped[str | None] = mapped_column(String(64))
+    practice_answer: Mapped[int | None] = mapped_column(Integer)
+    transfer_id: Mapped[str | None] = mapped_column(String(64))
+    transfer_exposure_key: Mapped[str | None] = mapped_column(String(64))
+    transfer_answer: Mapped[int | None] = mapped_column(Integer)
+
+
 @event.listens_for(LearningSession.current_question_id, "set")
 def _mark_question_assignment(target: LearningSession, _value: Any, _old: Any, _initiator: Any) -> None:
     # An explicit re-dispatch may choose the same question ID again.

@@ -1,0 +1,32 @@
+.listening-tutorial {
+  display: grid;
+  gap: 18px;
+  margin-block: 12px;
+  padding: clamp(16px, 3vw, 28px);
+  color: var(--focus-ink);
+}
+
+.listening-tutorial header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.listening-tutorial h3,
+.listening-tutorial h4 { margin: 0; }
+.listening-tutorial-step + .listening-tutorial-step {
+  border-top: 1px solid var(--focus-line);
+  padding-top: 18px;
+}
+.listening-tutorial fieldset {
+  border: 0;
+  margin: 14px 0;
+  min-width: 0;
+  padding: 0;
+}
+.listening-tutorial legend { font-weight: 700; }
+.listening-tutorial audio { display: block; width: min(100%, 540px); }
+.listening-tutorial-audio .focus-button-quiet { margin-block: 8px; }
+.listening-tutorial blockquote { margin-inline: 0; font-style: italic; }

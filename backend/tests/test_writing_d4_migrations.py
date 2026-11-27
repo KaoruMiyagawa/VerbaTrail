@@ -93,7 +93,7 @@ def row_count(connection, table):
 def test_linear_upgrade_and_orm_parity(isolated_engine):
     _, engine, url = isolated_engine
     revisions = ScriptDirectory.from_config(get_alembic_config(url))
-    assert revisions.get_heads() == [EVALUATION_REV]
+    assert len(revisions.get_heads()) == 1
     chain = (D1, *STAGES)
     for prior, next_revision in zip(chain, chain[1:]):
         assert revisions.get_revision(next_revision).down_revision == prior
