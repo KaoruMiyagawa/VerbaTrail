@@ -199,7 +199,7 @@ class WritingTransferService:
         if assignment := self._find():
             return self._view(assignment, self._response(assignment))
         plan, revision, _ = self._basis()
-        catalog = GUIDED_CATALOG if self.content.response_focus else CATALOG
+        catalog = GUIDED_CATALOG if self.content.response_focus or plan.aspect == "task_alignment" else CATALOG
         candidates = [task for task in catalog if task.aspect == plan.aspect
                       and task.topic_id != self.content.topic_id
                       and task.prompt != plan.task_prompt and task.material != plan.anchor.source_reference.quote]

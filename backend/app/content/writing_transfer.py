@@ -89,6 +89,7 @@ GUIDED_PROMPTS: dict[WritingAspect, str] = {
     "position": "Write a short recommendation. State which option you would choose and explain how it addresses the main need in the material.",
     "reasons": "Recommend one option. Develop one reason by explaining how it would work in a specific situation described in the material.",
     "reasoning_link": "Recommend one option and use a specific detail from the material. Explain why that detail supports your recommendation, taking the other option into account.",
+    "task_alignment": "Address both parts. Identify one need the material describes, then recommend a change and explain how it addresses that need.",
 }
 GUIDED_CATALOG = tuple(
     WritingTransferTask(

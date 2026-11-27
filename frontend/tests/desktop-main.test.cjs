@@ -11,7 +11,7 @@ const daily = 'C:\\profiles\\VerbaTrail';
 const isolated = 'C:\\profiles\\writing-test';
 const defaultBuild = 'C:\\project\\frontend\\dist-desktop';
 
-function launch({ profile, port, linkedFile, failStartup = false, filesystem, dailyProfile = daily, onBuild } = {}) {
+function launch({ profile, port, linkedFile, failStartup = false, filesystem, dailyProfile = daily, onBuild, modelEnv } = {}) {
   const app = new EventEmitter();
   const lines = new EventEmitter();
   const timers = new Map();
@@ -64,7 +64,7 @@ function launch({ profile, port, linkedFile, failStartup = false, filesystem, da
       execFile: (bin, args) => log.force.push([bin, ...args]),
     },
   };
-  const env = {};
+  const env = { ...modelEnv };
   if (profile !== undefined) env.VERBATRAIL_DESKTOP_PROFILE_DIR = profile;
   if (port !== undefined) env.VERBATRAIL_DESKTOP_PORT = port;
   const context = {
@@ -90,6 +90,20 @@ test('ordinary launch retains the default database, port and build directory', a
   assert.equal(app.log.build, defaultBuild);
   assert.equal(app.log.spawn.env.DATABASE_URL, 'sqlite:///C:/profiles/VerbaTrail/desktop.sqlite3');
   assert.equal(app.log.url, 'http://127.0.0.1:18191');
+});
+
+test('daily backend can read existing model settings and isolated launch always disables them', async () => {
+  const modelEnv = { MODEL_PROVIDER: 'ollama', ALLOW_REMOTE_MODEL_CALLS: 'true' };
+  const app = launch({ modelEnv });
+  app.start();
+  await tick();
+  assert.equal(app.log.spawn.env.MODEL_PROVIDER, 'ollama');
+  assert.equal(app.log.spawn.env.ALLOW_REMOTE_MODEL_CALLS, 'true');
+  const isolatedApp = launch({ profile: isolated, port: '19244', modelEnv });
+  isolatedApp.start();
+  await tick();
+  assert.equal(isolatedApp.log.spawn.env.MODEL_PROVIDER, 'fake');
+  assert.equal(isolatedApp.log.spawn.env.ALLOW_REMOTE_MODEL_CALLS, 'false');
 });
 
 test('isolation accepts an independent canonical profile and loopback port', async () => {

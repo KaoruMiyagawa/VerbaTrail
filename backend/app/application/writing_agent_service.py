@@ -11,6 +11,7 @@ from app.config import Settings
 from app.content.writing_initial_assessment import BY_VERSION
 from app.decision.writing_agent import (
     MODEL_PROMPT_VERSION,
+    bind_model_citations,
     plan_model_request,
     rules_outcome,
     validate_proposal,
@@ -199,13 +200,14 @@ class WritingAgentService:
         fallback = self._local_reason(allow_model)
         planned = None
         if fallback is None:
-            prompt = BY_VERSION[snapshot.source.task_version].prompt
+            content = BY_VERSION[snapshot.source.task_version]
+            prompt = content.prompt
             planned = plan_model_request(
                 snapshot, prompt=prompt["text"], instructions=prompt["instructions"],
                 prior=prior, answer=answer, remaining_tokens=min(
                     token_budget, self.settings.diagnostic_session_token_budget,
                 ) - sum(_charged(item) for item in decisions.values()),
-                followup_limit=followup_limit, settings=self.settings,
+                followup_limit=followup_limit, settings=self.settings, task_focus=content.response_focus,
             )
             if planned is None:
                 fallback = "budget_exhausted"
@@ -245,7 +247,7 @@ class WritingAgentService:
                 total_tokens=max(usage.total_tokens, usage.prompt_tokens + usage.completion_tokens),
                 latency_ms=reply.latency_ms, attempt_count=reply.attempt_count,
             )
-            proposal = WritingAgentProposal.model_validate(reply.parsed_output.model_dump())
+            proposal = bind_model_citations(reply.parsed_output, snapshot, answer)
             validate_proposal(proposal, snapshot, prior, answer, followup_limit)
             outcome = WritingAgentOutcome(
                 **proposal.model_dump(), method="structured_model", method_version=MODEL_PROMPT_VERSION,

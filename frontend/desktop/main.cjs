@@ -110,9 +110,8 @@ function startBackend() {
       API_V1_PREFIX: '/api/v1',
       DATABASE_URL: `sqlite:///${database}`,
       CORS_ORIGINS: origin,
-      MODEL_PROVIDER: 'fake',
-      MODEL_API_KEY: '',
-      ALLOW_REMOTE_MODEL_CALLS: 'false',
+      // Daily launches rely on the backend's existing opt-in setting.
+      ...(config.requestedProfile && { MODEL_PROVIDER: 'fake', MODEL_API_KEY: '', ALLOW_REMOTE_MODEL_CALLS: 'false' }),
       PYTHONIOENCODING: 'utf-8',
     },
   });

@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { WritingDiagnosticEvidence } from './writingDiagnostic';
+import type { WritingAspect, WritingDiagnosticEvidence } from './writingDiagnostic';
 
 type Citation = { evidence_id: string; excerpt: string };
 interface CandidateComparison {
@@ -16,7 +16,7 @@ export interface WritingPractice {
     decision_id: string;
     diagnostic_method: string;
     diagnostic_method_version: string;
-    aspect: 'position' | 'reasons' | 'reasoning_link';
+    aspect: WritingAspect;
     mode: 'exploratory';
     title: string;
     task_prompt: string;

@@ -15,7 +15,8 @@ from app.decision.writing_schemas import (
 )
 
 MAX_ANSWER_CHARACTERS = 4000
-WritingAspect = Literal["position", "reasons", "reasoning_link"]
+WritingAspect = Literal["position", "reasons", "reasoning_link", "task_alignment"]
+WritingFinding = Literal["clear", "possible_issue", "indeterminate", "not_required"]
 FallbackReason = Literal[
     "remote_disabled", "model_not_requested", "model_unavailable", "budget_exhausted",
     "model_error", "invalid_model_output", "interrupted",
@@ -30,6 +31,7 @@ class WritingArgumentObservation(BaseModel):
     evidence_ids: list[NonBlank] = Field(max_length=8)
     assessment: Literal["candidate", "insufficient_evidence"] = "candidate"
     excerpt: str | None = Field(default=None, max_length=600)
+    finding: WritingFinding | None = None
 
 
 class WritingAgentEvidenceLink(WritingEvidenceLink):
@@ -42,19 +44,41 @@ class WritingAgentHypothesis(WritingHypothesisProposal):
     evidence_links: list[WritingAgentEvidenceLink] = Field(default_factory=list)
 
 
-class WritingAgentProposal(BaseModel):
+class WritingQuestionContrast(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    argument_analysis: list[WritingArgumentObservation] = Field(max_length=3)
-    hypotheses: list[WritingAgentHypothesis] = Field(min_length=2, max_length=5)
-    followup: WritingFollowupSuggestion | None
-    decision_reason: NonBlank
-    unresolved_uncertainties: list[NonBlank] = Field(min_length=1, max_length=5)
+    hypothesis_id: NonBlank
+    answer_signal: NonBlank
+
+
+class WritingAgentFollowup(WritingFollowupSuggestion):
+    contrasts: list[WritingQuestionContrast] = Field(default_factory=list, max_length=5)
+
+
+class WritingClarification(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    interpretation: NonBlank
+    excerpt: str | None = Field(default=None, max_length=600)
 
 
 class WritingTrainingSuggestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     hypothesis_ids: list[str]
-    suggestion: str
+    suggestion: NonBlank
+
+
+class WritingAgentProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    argument_analysis: list[WritingArgumentObservation] = Field(max_length=4)
+    hypotheses: list[WritingAgentHypothesis] = Field(min_length=2, max_length=5)
+    followup: WritingAgentFollowup | None
+    decision_reason: NonBlank
+    unresolved_uncertainties: list[NonBlank] = Field(min_length=1, max_length=5)
+    clarification: WritingClarification | None = None
+    training_suggestion: WritingTrainingSuggestion | None = None
 
 
 class WritingAgentOutcome(WritingAgentProposal):
@@ -63,7 +87,6 @@ class WritingAgentOutcome(WritingAgentProposal):
     fallback_reason: FallbackReason | None = None
     uncertainty_level: Literal["insufficient_evidence"] = "insufficient_evidence"
     ability_evidence_valid: Literal[False] = False
-    training_suggestion: WritingTrainingSuggestion | None = None
 
 
 class WritingAgentAnswer(BaseModel):

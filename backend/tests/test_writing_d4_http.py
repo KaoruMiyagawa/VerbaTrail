@@ -306,6 +306,9 @@ def invocations(root):
     ("valid", 1, "budget_exhausted", None, 0),
     ("evidence", 4096, "invalid_model_output", "schema_error", 12),
     ("excerpt", 4096, "invalid_model_output", "schema_error", 12),
+    ("wrong-citation", 4096, "invalid_model_output", "schema_error", 12),
+    ("contrast", 4096, "invalid_model_output", "schema_error", 12),
+    ("band", 4096, "invalid_model_output", "schema_error", 12),
     ("valid", 4096, None, "succeeded", 12),
 ])
 def test_agent_faults_preserve_audit_and_budget(d4_database, mode, budget, reason, audit_status, reported):

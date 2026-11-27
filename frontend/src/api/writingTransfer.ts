@@ -1,6 +1,8 @@
 import { apiRequest } from './client';
 
-export type WritingTransferTarget = 'position' | 'reasons' | 'reasoning_link';
+import type { WritingAspect } from './writingDiagnostic';
+
+export type WritingTransferTarget = WritingAspect;
 
 export interface WritingTransfer {
   id: string;

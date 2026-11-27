@@ -16,6 +16,8 @@ export interface WritingDiagnosticEvidence {
 
 type HypothesisStatus = 'candidate' | 'supported' | 'lowered' | 'ruled_out' | 'insufficient_evidence';
 type EvidenceRelation = 'supports' | 'contradicts' | 'neutral';
+export type WritingAspect = 'position' | 'reasons' | 'reasoning_link' | 'task_alignment';
+type WritingFinding = 'clear' | 'possible_issue' | 'indeterminate' | 'not_required';
 
 export interface WritingDiagnosticOutcome {
   method: 'structured_model' | 'deterministic_rules';
@@ -23,11 +25,12 @@ export interface WritingDiagnosticOutcome {
   fallback_reason: string | null;
   uncertainty_level: 'insufficient_evidence';
   argument_analysis: {
-    aspect: 'position' | 'reasons' | 'reasoning_link';
+    aspect: WritingAspect;
     interpretation: string;
     evidence_ids: string[];
     assessment?: 'candidate' | 'insufficient_evidence';
     excerpt?: string | null;
+    finding?: WritingFinding | null;
   }[];
   hypotheses: {
     id: string;
@@ -41,10 +44,12 @@ export interface WritingDiagnosticOutcome {
     hypothesis_ids: string[];
     evidence_ids: string[];
     discriminating_reason: string;
+    contrasts?: { hypothesis_id: string; answer_signal: string }[];
   } | null;
   decision_reason: string;
   unresolved_uncertainties: string[];
   training_suggestion: { hypothesis_ids: string[]; suggestion: string } | null;
+  clarification?: { interpretation: string; excerpt: string | null } | null;
 }
 
 export interface WritingDiagnosticDecision {

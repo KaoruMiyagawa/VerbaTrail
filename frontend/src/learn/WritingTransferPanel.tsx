@@ -10,7 +10,7 @@ interface LocalDraft {
   submitKey: string | null;
 }
 
-const targetLabels = { position: '观点表达', reasons: '理由展开', reasoning_link: '论证联系' };
+const targetLabels = { position: '观点表达', reasons: '理由展开', reasoning_link: '论证联系', task_alignment: '回应题目要求' };
 
 function readLocalDraft(key: string): LocalDraft | null {
   try {

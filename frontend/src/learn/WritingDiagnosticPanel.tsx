@@ -12,7 +12,8 @@ const statuses = {
   ruled_out: '本轮暂排除', insufficient_evidence: '证据不足',
 };
 const relations = { supports: '支持', contradicts: '反对', neutral: '中性' };
-const aspects = { position: '立场', reasons: '理由', reasoning_link: '论证联系' };
+const aspects = { position: '立场', reasons: '理由', reasoning_link: '论证联系', task_alignment: '回应题目要求' };
+const findings = { clear: '可辨识', possible_issue: '可能有问题', indeterminate: '证据不足', not_required: '题目未要求个人立场' };
 const fallbackReasons: Record<string, string> = {
   remote_disabled: '服务端未开启模型调用，本轮使用本地规则。',
   model_not_requested: '本轮选择了本地规则。',
@@ -228,6 +229,10 @@ function DiagnosticSession({ runId, learner, submissionId, onOpenTransfer }: Dia
         </details>
         <ul>{initial.outcome?.hypotheses.filter(h => question.hypothesis_ids.includes(h.id)).map(h =>
           <li key={h.id}>{h.statement}</li>)}</ul>
+        {review?.outcome && !!question.contrasts?.length && <details className="focus-disclosure">
+          <summary>查看追问原本要区分的线索</summary>
+          <ul>{question.contrasts.map(contrast => <li key={contrast.hypothesis_id}>{contrast.answer_signal}</li>)}</ul>
+        </details>}
         {session.state === 'awaiting_answer' && <form onSubmit={event => { event.preventDefault(); answer(initial.id); }}>
           <label htmlFor="writing-diagnostic-answer">你的回答</label>
           <textarea id="writing-diagnostic-answer" className="focus-textarea" lang="en" value={draft}
@@ -284,11 +289,17 @@ function DecisionDetails({ decision, cite }: {
     {!decision.model_call && decision.planned_model && <p>原定模型 · {decision.planned_model.provider_name} / {decision.planned_model.model_name} · 调用结果未确认</p>}
     <p>{outcome.decision_reason}</p>
     {!!outcome.argument_analysis.length && <dl>{outcome.argument_analysis.map(item => <div key={item.aspect}>
-      <dt>{aspects[item.aspect]} · {item.assessment === 'insufficient_evidence' ? '证据不足' : '候选解释'}</dt>
+      <dt>{aspects[item.aspect]} · {item.finding ? findings[item.finding]
+        : item.assessment === 'insufficient_evidence' ? '证据不足' : '候选解释'}</dt>
       <dd>{item.interpretation} <small>· {cite(item.evidence_ids)}</small>
-        {item.excerpt && <blockquote>{item.excerpt}</blockquote>}
+        {item.excerpt && <blockquote lang="en">{item.excerpt}</blockquote>}
       </dd>
     </div>)}</dl>}
+    {outcome.clarification && <div className="assessment-writing-observation">
+      <strong>对追问回答的候选理解</strong>
+      <p>{outcome.clarification.interpretation}</p>
+      {outcome.clarification.excerpt && <blockquote lang="en">{outcome.clarification.excerpt}</blockquote>}
+    </div>}
     {outcome.hypotheses.map(hypothesis => <article className="assessment-writing-observation" key={hypothesis.id}>
       <strong>{statuses[hypothesis.status]}</strong>
       <p>{hypothesis.statement}</p>
@@ -298,6 +309,7 @@ function DecisionDetails({ decision, cite }: {
         {link.excerpt && <blockquote>{link.excerpt}</blockquote>}
       </li>)}</ul> : <p>暂未关联证据。</p>}
     </article>)}
+    {outcome.training_suggestion && <p><strong>候选修订建议</strong> · {outcome.training_suggestion.suggestion}</p>}
     <ul>{outcome.unresolved_uncertainties.map((item, index) => <li key={index}>{item}</li>)}</ul>
   </section>;
 }

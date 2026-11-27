@@ -147,17 +147,23 @@ def _proposal(request):
     return {
         "argument_analysis": [
             {"aspect": aspect, "interpretation": "The essay gives this passage as context.",
-             "evidence_ids": [evidence], "excerpt": quote[:40], "assessment": "candidate"}
-            for aspect in ("position", "reasons", "reasoning_link")
+             "evidence_ids": [evidence], "excerpt": quote[:40], "assessment": "candidate", "finding": "clear"}
+            for aspect in ("position", "reasons", "reasoning_link", "task_alignment")
         ],
         "hypotheses": hypotheses,
         "followup": {
             "question": "What is the link between your example and your position?",
             "hypothesis_ids": ["position", "connection"], "evidence_ids": [evidence],
             "discriminating_reason": "The answer may distinguish the explanations.",
+            "contrasts": [
+                {"hypothesis_id": "position", "answer_signal": "The learner identifies which position they meant."},
+                {"hypothesis_id": "connection", "answer_signal": "They explain an unstated step between evidence and claim."},
+            ],
         } if data["can_ask"] else None,
         "decision_reason": "Investigate two possible explanations.",
         "unresolved_uncertainties": ["Context alone does not establish the quality of the argument."],
+        "clarification": {"interpretation": "The clarification is additional context.",
+                          "excerpt": data["learner_answer"]["body"][:80]} if prior else None,
     }
 
 
@@ -175,7 +181,7 @@ def create_test_app():
     root = Path(os.environ["WRITING_D4_ROOT"])
     mode = os.environ["WRITING_D4_MODE"]
     if mode not in {"disabled", "valid", "hold", "timeout", "provider-budget", "overrun", "json",
-                    "evidence", "excerpt", "answer-only"}:
+                    "evidence", "excerpt", "answer-only", "w31", "wrong-citation", "contrast", "band"}:
         raise ValueError(f"Unknown Writing D4 provider scenario: {mode}")
     settings = Settings(
         _env_file=None, APP_ENV="production", API_V1_PREFIX="/api/v1",
@@ -202,11 +208,23 @@ def create_test_app():
             return ModelBudgetExceededError("Synthetic provider budget limit")
         if mode == "json":
             return "{invalid JSON"
+        if mode == "w31":
+            from scripts.writing_w31_cases import scripted_proposal
+
+            return scripted_proposal(json.loads(request.user_prompt)), TokenUsage(
+                prompt_tokens=250, completion_tokens=350, total_tokens=600,
+            )
         proposal = _proposal(request)
         if mode == "evidence":
             proposal["argument_analysis"][0]["evidence_ids"] = [(root / "foreign-evidence").read_text(encoding="utf-8")]
         if mode == "excerpt":
             proposal["argument_analysis"][0]["excerpt"] = "Invented quotation"
+        if mode == "wrong-citation":
+            proposal["argument_analysis"][0]["evidence_ids"] = ["p2", "p1"]
+        if mode == "contrast":
+            proposal["followup"]["contrasts"][1]["answer_signal"] = proposal["followup"]["contrasts"][0]["answer_signal"]
+        if mode == "band":
+            proposal["decision_reason"] = "This is IELTS Band 7.0."
         if mode == "answer-only" and "learner_answer" in json.loads(request.user_prompt):
             answer = json.loads(request.user_prompt)["learner_answer"]
             proposal["hypotheses"][0].update(status="supported", evidence_links=[{
@@ -217,7 +235,8 @@ def create_test_app():
         return proposal, TokenUsage(prompt_tokens=prompt_tokens, completion_tokens=3, total_tokens=prompt_tokens + 3)
 
     provider = FakeModelProvider(
-        [scripted, scripted], provider_name="writing-d4-test-double", max_retries=0,
+        [scripted] * (40 if mode == "w31" else 2),
+        provider_name="writing-w31-test-double" if mode == "w31" else "writing-d4-test-double", max_retries=0,
     )
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_model_provider] = lambda: provider

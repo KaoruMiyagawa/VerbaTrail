@@ -32,6 +32,11 @@ EXERCISES: dict[WritingAspect, tuple[str, str, str]] = {
         "Choose a reason or example connected to the quoted passage. Restate your position and explain the step that links them. If you are adding a new reason, identify it as new.",
         "一段把原有理由或例子连接到立场的推理说明，供后续核对两者的关系。",
     ),
+    "task_alignment": (
+        "对照题目要求修订",
+        "Identify one requirement in the original prompt. Rewrite the quoted passage to address that requirement directly. Explain how your new paragraph serves the task.",
+        "一段直接回应所选题目要求的修订，以及学习者对两者联系的说明。",
+    ),
 }
 RULE_ASPECTS: dict[str, WritingAspect] = {
     "task_coverage_unclear": "reasons",
@@ -93,10 +98,17 @@ def select_writing_practice(
                      and link.excerpt and link.evidence_id in essay
                      and link.excerpt in essay[link.evidence_id].source_reference.quote), None)
 
+    structured = any(item.finding is not None for item in outcome.argument_analysis)
+    if structured:
+        issues = {item.aspect for item in outcome.argument_analysis if item.finding == "possible_issue"}
+        candidates = [item for item in candidates if item.status == "supported"
+                      and _focus(item) in issues and anchored_link(item)]
+    suggested = outcome.training_suggestion.hypothesis_ids if structured and outcome.training_suggestion else []
     target = max(candidates, key=lambda item: (
+        item.id in suggested,
         anchored_link(item) is not None, item.id in questioned_hypotheses,
     ), default=None)
-    aspect = (_focus(target) if target else None) or "position"
+    aspect = (_focus(target) if target else None) or ("task_alignment" if structured else "position")
     link = anchored_link(target) if target else None
     contextual_ids = (
         [item.evidence_id for item in target.evidence_links] if target else []
