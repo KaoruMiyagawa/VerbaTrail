@@ -7,8 +7,8 @@ const phaseLabels = { followup: '区分性追问', practice: '针对性练习', 
 const hypothesisLabels = { candidate: '待区分', supported: '本次有限支持', insufficient_evidence: '证据不足' };
 const draftKey = (caseId: string, turn: number) => `reading:tutorial-draft:${caseId}:${turn}`;
 
-export function ReadingTfngTutorial({ articleId, learner, item, original, onClose }: {
-  articleId: string; learner: string; item: ReadingItem; original: ReadingItemResult; onClose: () => void;
+export function ReadingTfngTutorial({ articleId, learner, item, original, relationship, onClose }: {
+  articleId: string; learner: string; item: ReadingItem; original: ReadingItemResult; relationship: string; onClose: () => void;
 }) {
   const load = useCallback((signal: AbortSignal) => readingApi.tutorial(articleId, item.id, learner, signal),
     [articleId, item.id, learner]);
@@ -76,7 +76,8 @@ export function ReadingTfngTutorial({ articleId, learner, item, original, onClos
       <p lang="en">{item.prompt}</p>
       <p>我的答案 <b lang="en">{label(original.selected_option)}</b> · 正确答案 <b lang="en">{label(original.correct_option)}</b></p>
       <blockquote lang="en">{original.evidence.quote}</blockquote>
-      <p className="reading-meta">段落 {original.evidence.paragraph} · 原文没有足够信息判断这一陈述</p>
+      <p className="reading-meta">段落 {original.evidence.paragraph} · {relationship}</p>
+      <p lang="en">{original.explanation}</p>
     </section>
     {!ready && state.status !== 'error' && <p role="status">正在读取教学进度…</p>}
     {!ready && state.status === 'error' && <p role="alert">暂时无法读取教学进度。 <button type="button"

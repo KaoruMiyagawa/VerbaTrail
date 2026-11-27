@@ -44,7 +44,7 @@ export type ReadingTutorial = {
 };
 export type ReadingCatalog = {
   status: 'selection_required' | 'empty' | 'unimported' | 'ready'; exam_variant: ExamVariant | null;
-  articles: ReadingArticleSummary[]; missing_count: number;
+  articles: ReadingArticleSummary[]; missing_count: number; previous_editions?: ReadingArticleSummary[];
 };
 
 const root = '/api/v1/reading/articles';

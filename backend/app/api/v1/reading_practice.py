@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db
 from app.api.v1.schemas import ReadingGroupEvaluation
 from app.application.reading_tfng_tutorial import ReadingTfngTutorial
-from app.content.reading_practice import Article, DOMAIN, RULE_VERSION, reading_articles
+from app.content.reading_practice import ARTICLES, PREVIOUS_EDITIONS, Article, DOMAIN, RULE_VERSION, reading_articles
+from app.content.reading_tfng_tutorial_v2 import SCENARIOS
 from app.domain.exams import EXAM_CATALOG_VERSION
 from app.domain.reading_groups import HeadingAnswerKey, MatchingHeadingsGroup, evaluate_headings
 from app.persistence.models import (
@@ -111,7 +112,9 @@ def list_articles(learner_id: Learner = "default_learner", db: Session = Depends
         return {"status": "empty", "exam_variant": variant, "articles": [], "missing_count": 0}
     available = []
     missing = 0
-    for article in reading_articles().values():
+    articles = reading_articles()
+    for article_id in ARTICLES:
+        article = articles[article_id]
         result = _result(db, learner_id, article)
         if not result and not _published(db, article):
             missing += 1
@@ -120,8 +123,17 @@ def list_articles(learner_id: Learner = "default_learner", db: Session = Depends
             "status": "completed" if result else "not_started",
             "correct_count": result["correct_count"] if result else None,
         })
-    return {"status": "ready" if available else "unimported" if missing else "empty",
-            "exam_variant": variant, "articles": available, "missing_count": missing}
+    previous = []
+    for article_id in PREVIOUS_EDITIONS:
+        article = articles[article_id]
+        result = _result(db, learner_id, article)
+        if result or _published(db, article):
+            previous.append(article.summary_view() | {
+                "status": "completed" if result else "not_started",
+                "correct_count": result["correct_count"] if result else None,
+            })
+    return {"status": "ready" if available or previous else "unimported" if missing else "empty",
+            "exam_variant": variant, "articles": available, "missing_count": missing, "previous_editions": previous}
 
 
 @router.get("/{article_id}")
@@ -144,16 +156,18 @@ def _tutorial(db: Session, article_id: str, item_id: str, learner_id: str, *, wr
         raise HTTPException(404, "未找到这道题的正式作答。")
     authored = next((item for section in article.sections if section.type == "tfng"
                      for item in section.items if item.id == item_id), None)
-    if not authored or row["is_correct"] or row["correct_option"] != "not_given":
-        raise HTTPException(409, "专项教学目前支持标准答案为 Not Given 的 TFNG 错题。")
+    if not authored or row["is_correct"] or (row["selected_option"], row["correct_option"]) not in SCENARIOS:
+        raise HTTPException(409, "专项教学仅用于已正式提交的 TFNG 错题。")
     source = db.get(Attempt, row["attempt_id"])
     if (source is None or source.session_id != result["session_id"] or source.question_id != item_id
             or source.question_snapshot_json.get("activity_type") != "reading_article_practice"
+            or source.question_snapshot_json.get("prompt_text") != authored.prompt
             or source.submitted_answer != row["selected_option"] or source.is_correct is not False
             or authored.answer != row["correct_option"]
+            or (row["evidence"]["material_id"], row["evidence"]["content_version"]) != (article.material_id, article.id)
             or (row["evidence"]["paragraph"], row["evidence"]["quote"]) != (authored.paragraph, authored.quote)):
         raise HTTPException(409, "已保存的作答和原文证据无法对应。")
-    return ReadingTfngTutorial(db, source, learner_id)
+    return ReadingTfngTutorial(db, source, learner_id, row)
 
 
 @router.get("/{article_id}/tutorials/{item_id}")

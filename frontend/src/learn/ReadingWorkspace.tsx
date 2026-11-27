@@ -85,7 +85,9 @@ export function ReadingWorkspace({ onNavigate }: { onNavigate: (workspace: Works
   const load = useCallback((signal: AbortSignal) => readingApi.list(learner, signal), []);
   const { state, retry } = useApiResource(load);
   const catalog = state.status === 'success' ? state.data : null;
-  const article = catalog?.articles.find(item => item.id === selected);
+  const previous = catalog?.previous_editions ?? [];
+  const article = catalog?.articles.find(item => item.id === selected) ?? previous.find(item => item.id === selected);
+  const previousWork = previous.filter(item => item.status === 'completed' || completed[item.id] !== undefined || readStorage(draftKey(item.id)));
 
   function open(id: string | null) {
     setSelected(id);
@@ -152,6 +154,17 @@ export function ReadingWorkspace({ onNavigate }: { onNavigate: (workspace: Works
           </li>;
         })}
       </ul>
+      {previousWork.length > 0 && <section className="focus-card">
+        <h2>旧版阅读记录</h2>
+        <ul>
+          {previousWork.map(item => <li key={item.id}>
+            <button type="button" className="focus-button-quiet" onClick={() => open(item.id)}>
+              <span lang="en">{item.title}</span> · 旧版 · {completed[item.id] !== undefined || item.correct_count !== null
+                ? `已提交 · ${completed[item.id] ?? item.correct_count}/${item.question_count}` : '继续草稿'}
+            </button>
+          </li>)}
+        </ul>
+      </section>}
     </>}
     <button type="button" className="focus-button-quiet" onClick={() => onNavigate('learning')}>原有阅读练习与诊断 →</button>
   </div>;
@@ -295,9 +308,9 @@ function Exercise({ initial, onCompleted }: { initial: ReadingArticleView; onCom
       </ul>
       <p>得分仅反映本篇练习。下方可逐题查看解释与原文依据。</p>
     </section>}
-    {tutorialItem && tutorialSource?.correct_option === 'not_given' && !tutorialSource.is_correct &&
+    {tutorialItem && tutorialSource && !tutorialSource.is_correct &&
       <ReadingTfngTutorial key={tutorialItem.id} articleId={article.id} learner={learner}
-        item={tutorialItem} original={tutorialSource} onClose={() => {
+        item={tutorialItem} original={tutorialSource} relationship={tfngRelationships[tutorialSource.correct_option]} onClose={() => {
           tutorialReturn.current = tutorialItem.number;
           openTutorial(null);
         }} />}
@@ -383,7 +396,7 @@ function QuizSection({ section, answers, results, locked, onChoose, onEvidence, 
       if (feedback) return <div key={item.id} id={questionAnchor(item.number)} tabIndex={-1} className="reading-question">
         <h4 lang="en">{title}</h4>
         <ReviewItem item={item} result={feedback} type={section.type} onEvidence={onEvidence}
-          onTutorial={section.type === 'tfng' && !feedback.is_correct && feedback.correct_option === 'not_given'
+          onTutorial={section.type === 'tfng' && !feedback.is_correct
             ? () => onTutorial(item.id) : undefined} />
       </div>;
       const name = `reading-answer-${item.id}`;
@@ -415,7 +428,7 @@ function ReviewItem({ item, result, type, onEvidence, onTutorial }: {
     </p>
     {!result.is_correct && <p>正确答案 <b lang="en">{label(result.correct_option)}</b></p>}
     <p>考查点 · {testedSkills[type]}</p>
-    <p><b>{result.is_correct ? '解析' : '错误原因'}</b>{' '}
+    <p><b>{type === 'tfng' || result.is_correct ? '解析' : '错误原因'}</b>{' '}
       {type === 'tfng' && <>{tfngRelationships[result.correct_option]} </>}
       <span lang="en">{result.explanation}</span>
     </p>

@@ -19,9 +19,9 @@ class TutorialQuestion:
     explanation: str
     options: tuple[tuple[str, str], ...] = TFNG_OPTIONS
 
-    def public(self, turn: int) -> dict:
+    def public(self, turn: int, version: str = VERSION) -> dict:
         return {
-            "id": self.id, "phase": self.phase, "version": VERSION, "turn": turn,
+            "id": self.id, "phase": self.phase, "version": version, "turn": turn,
             "material": self.material, "prompt": self.prompt,
             "options": [{"id": key, "text": value} for key, value in self.options],
         }

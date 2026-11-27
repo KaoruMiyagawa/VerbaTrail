@@ -29,7 +29,7 @@ def test_catalog_distinguishes_selection_publication_and_exam_type(client, sessi
     catalog = client.get(BASE).json()
     assert catalog["status"] == "ready" and catalog["missing_count"] == 0
     assert [row["id"] for row in catalog["articles"]] == [
-        "urban-green-spaces-v1", "the-science-of-memory-v1", "ocean-exploration-v1",
+        "urban-green-spaces-v1", "the-science-of-memory-v1", "ocean-exploration-v2",
         "hidden-lives-of-forests-v1", "ancient-cities-water-v1", "renewable-energy-storage-v1",
     ]
     for entry in catalog["articles"]:
@@ -51,10 +51,11 @@ def test_catalog_distinguishes_selection_publication_and_exam_type(client, sessi
 
 
 def test_heading_group_and_choice_submission_recover_in_shared_history(client, session_factory):
-    publish(session_factory)
+    source = reading_articles()["ocean-exploration-v1"]
+    with session_factory.begin() as db:
+        import_content_pack(db, pack_data=reading_practice_pack() | {"topics": [source.seed_topic()]})
     choose_exam(client, "default_learner", "academic")
     choose_exam(client, "other-learner", "academic")
-    source = reading_articles()["ocean-exploration-v1"]
     url = f"{BASE}/{source.id}"
     submit = f"{url}/submit"
     correct = {item.id: item.answer for item in source.items}
@@ -83,6 +84,14 @@ def test_heading_group_and_choice_submission_recover_in_shared_history(client, s
 
     publish(session_factory)
     assert client.get(url).json()["result"] == result
+    catalogue = client.get(BASE).raise_for_status().json()
+    assert len(catalogue["articles"]) == 6
+    previous, = catalogue["previous_editions"]
+    assert previous["id"] == source.id and previous["correct_count"] == result["correct_count"]
+    new_edition = client.get(f"{BASE}/ocean-exploration-v2").raise_for_status().json()
+    assert new_edition["result"] is None
+    assert new_edition["article"]["paragraphs"] == response.json()["article"]["paragraphs"]
+    assert new_edition["article"]["sections"][0]["type"] == "tfng"
     history = client.get(f"/api/v1/sessions/{result['session_id']}/attempts")
     assert history.status_code == 200, history.text
     attempts = history.json()
