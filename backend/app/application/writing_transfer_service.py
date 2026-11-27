@@ -11,8 +11,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.application.writing_diagnostic_service import matches_submission_reference
-from app.content import writing_initial_assessment as initial
-from app.content.writing_transfer import CATALOG, WritingTransferTask
+from app.content.writing_initial_assessment import BY_VERSION
+from app.content.writing_transfer import CATALOG, GUIDED_CATALOG, WritingTransferTask
 from app.decision.writing_agent_schemas import WritingAspect
 from app.decision.writing_practice import WORD, WritingPracticePlan
 from app.persistence.models import (
@@ -112,6 +112,11 @@ class WritingTransferService:
         self.db = db
         self.source = source
         self.learner_id = learner_id
+        content = BY_VERSION.get(source.task_version)
+        if (content is None or source.prompt_id != content.prompt["prompt_id"]
+                or source.prompt_version != content.prompt["prompt_version"]):
+            raise WritingTransferConflict("No compatible transfer catalogue has been published for this prompt.")
+        self.content = content
 
     def _assignment_query(self):
         return (
@@ -147,7 +152,7 @@ class WritingTransferService:
         if (plan.decision_id != decision.id or plan.evidence_version != decision.evidence_version
                 or not matches_submission_reference(anchor, self.source)
                 or (plan.diagnostic_excerpt is not None and plan.diagnostic_excerpt not in anchor.quote)
-                or plan.task_prompt != initial.PROMPT["text"] or _digest(revision.body) != revision.body_sha256):
+                or plan.task_prompt != self.content.prompt["text"] or _digest(revision.body) != revision.body_sha256):
             raise WritingTransferConflict("The completed Writing practice has inconsistent evidence.")
         initial_id = decision.id if decision.phase == "initial" else self.db.scalar(
             select(AssessmentWritingDiagnosticDecision.id).where(
@@ -194,13 +199,9 @@ class WritingTransferService:
         if assignment := self._find():
             return self._view(assignment, self._response(assignment))
         plan, revision, _ = self._basis()
-        # These materials are scoped to the D1 prompt used by the micro exercise.
-        if (self.source.task_version, self.source.prompt_id, self.source.prompt_version) != (
-            initial.TASK_VERSION, initial.PROMPT_ID, initial.PROMPT_VERSION,
-        ):
-            raise WritingTransferConflict("No compatible transfer catalogue has been published for this prompt.")
-        candidates = [task for task in CATALOG if task.aspect == plan.aspect
-                      and task.topic_id != initial.TASK_ID.removeprefix("writing-initial-")
+        catalog = GUIDED_CATALOG if self.content.response_focus else CATALOG
+        candidates = [task for task in catalog if task.aspect == plan.aspect
+                      and task.topic_id != self.content.topic_id
                       and task.prompt != plan.task_prompt and task.material != plan.anchor.source_reference.quote]
         if not candidates:
             raise WritingTransferConflict("No distinct Writing transfer material is available for this target.")
@@ -243,7 +244,7 @@ class WritingTransferService:
         self, assignment: AssessmentWritingTransfer, response: AssessmentWritingTransferResponse | None,
     ) -> WritingTransferView:
         task = WritingTransferTask.model_validate(assignment.task_snapshot)
-        if task.material_id != assignment.material_id:
+        if task.material_id != assignment.material_id or task.topic_id == self.content.topic_id:
             raise WritingTransferConflict("The saved Writing transfer material is inconsistent.")
         plan, _, lineage = self._basis(assignment.practice_revision_id)
         if plan.aspect != task.aspect:
@@ -333,7 +334,7 @@ class WritingTransferService:
             raise WritingTransferConflict("A formal Writing transfer response is required for comparison.")
         _, revision, _ = self._basis(view.response.lineage.practice_revision_id)
         return WritingTransferComparisonContext(
-            task=view.task, original_prompt=initial.PROMPT["text"],
+            task=view.task, original_prompt=self.content.prompt["text"],
             observation=view.response.observation, lineage=view.response.lineage,
             original=TransferComparisonText(id=self.source.id, body=self.source.body, body_sha256=self.source.body_sha256),
             revision=TransferComparisonText(id=revision.id, body=revision.body, body_sha256=revision.body_sha256),

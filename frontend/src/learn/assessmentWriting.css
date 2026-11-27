@@ -10,6 +10,23 @@
 .assessment-writing .focus-card { min-width: 0; }
 .assessment-writing button { min-height: 42px; }
 
+.assessment-writing-choice {
+  display: grid;
+  gap: 6px;
+  max-width: 36rem;
+  margin: 12px 0;
+}
+
+.assessment-writing-choice select {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--focus-line);
+  border-radius: var(--focus-radius-sm);
+  background: var(--focus-subtle);
+  color: var(--focus-ink);
+}
+
 .assessment-writing-header,
 .assessment-writing-toolbar {
   display: flex;

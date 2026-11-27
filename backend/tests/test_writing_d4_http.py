@@ -9,6 +9,8 @@ import httpx
 import pytest
 from sqlalchemy import update
 
+from app.content.writing_initial_assessment import GUIDED_TASKS
+from app.content.writing_transfer import GUIDED_CATALOG_VERSION
 from app.persistence.database import create_db_engine
 from app.persistence.models import (
     AssessmentWritingPractice, AssessmentWritingPracticeRevision, AssessmentWritingSubmission,
@@ -151,6 +153,93 @@ def test_full_chain_concurrency_scope_and_reopen(d4_database):
         assert restored.call("GET", "/diagnostic/session") == answer
         assert restored.call("GET", "/training")["revision"] == revision
         assert restored.call("GET", "/transfer")["response"] == transfer
+
+
+def test_five_guided_tasks_preserve_prompt_evidence_and_distinct_transfer_on_restart(d4_database):
+    records = {}
+    materials = set()
+    with server(d4_database) as (client, _):
+        for task_id, content in GUIDED_TASKS.items():
+            run = WritingRun.create(client)
+            choice = {"task_id": task_id, "prompt_version": content.prompt["prompt_version"]}
+            run.call("POST", "/start", choice | {"task_id": "unknown-task"}, status=404)
+            run.call("POST", "/start", choice | {"prompt_version": "unpublished"}, status=409)
+            assert run.call("GET")["task_status"] == "not_started"
+            started = run.call("POST", "/start", choice)
+            assert started == run.call("POST", "/start", choice) == run.call("POST", "/start")
+            assert started["prompt"]["text"] == content.prompt["text"]
+            assert started["task_version"] == content.prompt["task_version"]
+            alternate = next(item for item in GUIDED_TASKS.values() if item != content)
+            run.call("POST", "/start", {"task_id": alternate.prompt["task_id"],
+                                      "prompt_version": alternate.prompt["prompt_version"]}, status=409)
+
+            body = f"My answer about {content.title} 🌱 explains the trade-off.\n\nA specific example supports it."
+            saved = run.call("PUT", "/draft", {"learner_id": run.learner, "body": body, "version": 0})
+            payload = {field: started["prompt"][field] for field in ("task_version", "prompt_id", "prompt_version")}
+            payload.update(learner_id=run.learner, body=body, version=saved["version"], idempotency_key=uuid4().hex)
+            run.call("POST", "/submit", payload | {"prompt_id": alternate.prompt["prompt_id"]}, status=409)
+            submission = run.call("POST", "/submit", payload)["submission"]
+            assert run.call("POST", "/submit", payload)["submission"] == submission
+            assert submission["body"] == body and submission["body_sha256"] == digest(body)
+            assert submission["semantic_quality"] == "not_assessed"
+            evidence = run.call("GET", "/diagnostic")
+            assert evidence["source"]["prompt_id"] == task_id
+            assert evidence["source"]["prompt_version"] == choice["prompt_version"]
+            assert evidence["source"]["submission_id"] == submission["submission_id"]
+            assert all(item["source_reference"]["quote"] in body for item in evidence["evidence"])
+            initial = run.call("POST", "/diagnostic/start", {"idempotency_key": uuid4().hex})["initial"]
+            outcome = initial["outcome"]
+            assert len(outcome["hypotheses"]) >= 2 and content.response_focus in outcome["followup"]["question"]
+            prior_id = next(iter(records.values()))[1]["initial"]["id"] if records else None
+            if prior_id:
+                run.call("POST", "/diagnostic/answer", {
+                    "question_id": prior_id, "body": ANSWER, "idempotency_key": uuid4().hex,
+                }, status=409)
+            session = run.call("POST", "/diagnostic/answer", {
+                "question_id": initial["id"], "body": ANSWER, "idempotency_key": uuid4().hex,
+            })
+            assert session["followup"]["answer"]["body"] == ANSWER
+            assert session["verified_conclusion"] is None
+
+            practice = run.call("POST", "/training/start")
+            assert practice["plan"]["task_prompt"] == content.prompt["text"]
+            assert practice["plan"]["anchor"]["source_reference"]["submission_id"] == submission["submission_id"]
+            practice = run.call("POST", "/training/submit", final_payload(practice, REVISION))
+            assignment = run.call("POST", "/transfer/start")
+            task = assignment["task"]
+            assert task["topic_id"] != content.topic_id and task["catalog_version"] == GUIDED_CATALOG_VERSION
+            assert task["aspect"] == practice["plan"]["aspect"]
+            assert task["material_id"] not in materials and not assignment["repeated_exposure"]
+            assert body not in str(assignment) and REVISION not in str(assignment)
+            materials.add(task["material_id"])
+            transfer = run.call("POST", "/transfer/submit", final_payload(assignment, TRANSFER))
+            assert transfer["response"]["lineage"]["practice_revision_id"] == practice["revision"]["id"]
+            assert transfer["response"]["lineage"]["original_submission_id"] == submission["submission_id"]
+            assert transfer["response"]["observation"]["evaluation_status"] == "not_assessed"
+            assert not transfer["response"]["observation"]["ability_evidence_valid"]
+            run.call("GET", "/transfer", learner="bob", status=404)
+            records[run.run_id] = (submission, session, practice, transfer)
+
+    with server(d4_database) as (client, _):
+        for run_id, (submission, session, practice, transfer) in records.items():
+            restored = WritingRun(client, run_id, "alice")
+            assert restored.call("GET")["submission"] == submission
+            assert restored.call("GET", "/diagnostic/session") == session
+            assert restored.call("GET", "/training") == practice
+            assert restored.call("GET", "/transfer") == transfer
+
+
+def test_guided_model_adapter_reads_the_pinned_task_prompt(d4_database):
+    content = GUIDED_TASKS["practical-skills-at-school"]
+    (d4_database / "expected-writing-prompt.txt").write_text(content.prompt["text"], encoding="utf-8")
+    with server(d4_database, mode="valid") as (client, _):
+        run = WritingRun.create(client)
+        run.call("POST", "/start", {"task_id": content.prompt["task_id"],
+                                  "prompt_version": content.prompt["prompt_version"]})
+        _, submission = run.submit_essay("Schools can teach budgeting through projects.\n\nPupils can compare two budgets.")
+        session = run.call("POST", "/diagnostic/start", {"idempotency_key": uuid4().hex, "allow_model": True})
+        assert session["initial"]["outcome"]["method"] == "structured_model"
+        assert session["source"]["submission_id"] == submission["submission_id"]
 
 
 def test_exposure_race_and_repeat_are_learner_scoped(d4_database):

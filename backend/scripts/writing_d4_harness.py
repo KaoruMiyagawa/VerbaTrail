@@ -191,6 +191,9 @@ def create_test_app():
     def scripted(request):
         with (root / "calls.log").open("a", encoding="utf-8") as ledger:
             ledger.write(f"{request.max_attempts}\n")
+        expected_prompt = root / "expected-writing-prompt.txt"
+        if expected_prompt.exists():
+            assert json.loads(request.user_prompt)["prompt"] == expected_prompt.read_text(encoding="utf-8")
         if mode == "hold":
             wait_until((root / "release").exists, seconds=30, label="test provider release")
         if mode == "timeout":

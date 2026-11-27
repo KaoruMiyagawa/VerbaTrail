@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.v1.dependencies import get_db
+from app.content.writing_initial_assessment import BY_VERSION as WRITING_CONTENT
 from app.persistence.models import AssessmentRun, AssessmentTask
 
 router = APIRouter(prefix="/assessment-runs", tags=["assessment"])
@@ -34,6 +35,7 @@ class TaskView(BaseModel):
     status: Literal["not_started", "in_progress", "skipped", "completed"]
     evidence_source: str | None
     evidence_reference: str | None
+    content_title: str | None = None
 
 
 class RunView(BaseModel):
@@ -56,10 +58,12 @@ class RunView(BaseModel):
 
 def view(run: AssessmentRun) -> RunView:
     tasks = {task.skill_id: task for task in run.tasks}
+    writing_content = WRITING_CONTENT.get(tasks["writing"].content_version)
     return RunView(run_id=run.id, learner_id=run.learner_id, assessment_version=run.assessment_version,
                    status=run.status, created_at=run.created_at, updated_at=run.updated_at,
                    completed_at=run.completed_at, tasks=[TaskView(skill_id=s, status=tasks[s].status,
-                   evidence_source=tasks[s].evidence_source, evidence_reference=tasks[s].evidence_reference) for s in SKILLS])
+                   evidence_source=tasks[s].evidence_source, evidence_reference=tasks[s].evidence_reference,
+                   content_title=writing_content.title if s == "writing" and writing_content else None) for s in SKILLS])
 
 
 def find_key(db: Session, learner_id: str, key: str) -> AssessmentRun | None:

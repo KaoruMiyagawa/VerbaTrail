@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   assessmentApi,
   type AssessmentWriting,
+  type AssessmentWritingChoice,
   type AssessmentWritingDraft,
   type AssessmentWritingSubmitRequest,
 } from '../api/assessment';
 import { ApiClientError } from '../api/client';
+import { listWritingTasks } from '../api/writing';
+import { useApiResource } from '../learning-workspace/useApiResource';
 import {
   clearWritingRecovery,
   observeSubmittedParagraphs,
@@ -37,6 +40,7 @@ interface WritingTaskProps {
   runId: string;
   learner: string;
   visible: boolean;
+  guided?: boolean;
   onChanged: (id: string) => Promise<void>;
 }
 
@@ -65,7 +69,34 @@ export function AssessmentWritingTask(props: WritingTaskProps) {
   return <WritingAssessmentResult {...props} onOpenTransfer={() => openTransfer(true)} />;
 }
 
-function WritingAssessmentResult({ runId, learner, visible, onChanged, onOpenTransfer }: WritingTaskProps & {
+function GuidedWritingStart({ onStart, disabled }: {
+  onStart: (choice?: AssessmentWritingChoice) => void;
+  disabled: boolean;
+}) {
+  const [taskId, setTaskId] = useState('');
+  const { state, retry } = useApiResource(listWritingTasks);
+  const tasks = state.status === 'success' ? state.data : [];
+  const selected = tasks.find(task => task.task_id === taskId);
+  return <section className="focus-card assessment-writing-entry">
+    <h2>选择引导写作题目</h2>
+    <p>题目会固定在这条记录中。想写另一题时，可以新建一条写作记录。</p>
+    <div className="assessment-writing-choice">
+      <label htmlFor="guided-writing-task">题目</label>
+      <select id="guided-writing-task" value={taskId} disabled={disabled} onChange={event => setTaskId(event.target.value)}>
+        <option value="">Community garden or sports area（原版初始评估）</option>
+        {tasks.map(task => <option key={task.task_id} value={task.task_id}>{task.title}</option>)}
+      </select>
+    </div>
+    {(state.status === 'loading' || state.status === 'idle') && <p role="status">正在读取原创题库…</p>}
+    {state.status === 'error' && <p role="alert">暂时无法读取原创题库。{' '}
+      <button type="button" className="focus-button-quiet" onClick={() => void retry()}>重新加载题目</button>
+    </p>}
+    <button type="button" className="focus-button" disabled={disabled || (!!taskId && !selected)}
+      onClick={() => onStart(selected && { task_id: selected.task_id, prompt_version: selected.version })}>开始 Writing</button>
+  </section>;
+}
+
+function WritingAssessmentResult({ runId, learner, visible, guided, onChanged, onOpenTransfer }: WritingTaskProps & {
   onOpenTransfer: () => void;
 }) {
   const recoveryKey = writingRecoveryKey(learner, runId);
@@ -188,8 +219,8 @@ function WritingAssessmentResult({ runId, learner, visible, onChanged, onOpenTra
     catch { if (mounted.current) setNotice('Writing 已保存。评估记录的进度暂未同步。'); }
   };
 
-  const start = () => void perform(async () => {
-    const next = await assessmentApi.startWriting(runId, learner);
+  const start = (choice?: AssessmentWritingChoice) => void perform(async () => {
+    const next = await assessmentApi.startWriting(runId, learner, choice);
     adopt(next);
     await refreshRun();
   });
@@ -373,21 +404,26 @@ function WritingAssessmentResult({ runId, learner, visible, onChanged, onOpenTra
       <p>服务器暂时不可用。以下正文只在此浏览器恢复区中，尚未确认已同步到服务端。</p>
       <pre lang="en">{recovery.body}</pre>
     </section>}
-    {task?.task_status === 'not_started' && <section className="focus-card assessment-writing-entry">
+    {task?.task_status === 'not_started' && guided && <GuidedWritingStart onStart={start} disabled={busy} />}
+    {task?.task_status === 'not_started' && !guided && <section className="focus-card assessment-writing-entry">
       <h2>Writing 初始任务</h2>
       <p>一项原创 Task 2 风格文本采集任务。建议 250 词；建议长度和完成状态不用于推断写作水平。</p>
-      <button type="button" className="focus-button" disabled={busy} onClick={start}>开始 Writing</button>
+      <button type="button" className="focus-button" disabled={busy} onClick={() => start()}>开始 Writing</button>
       <p className="assessment-writing-source">任务来源：原创 VerbaTrail 内容；不包含 IELTS 真题。</p>
     </section>}
     {task?.prompt && task.task_status === 'in_progress' && <>
       <section className="focus-card assessment-writing-prompt">
         <div className="assessment-writing-header">
-          <div><p className="focus-eyebrow">WRITING · TASK 2 STYLE</p><h2>Writing 初始任务</h2></div>
+          <div><p className="focus-eyebrow">WRITING · TASK 2 STYLE</p><h2>{task.prompt.title ?? 'Writing 初始任务'}</h2></div>
           <span className="assessment-writing-version">{task.task_version}</span>
         </div>
         <p className="assessment-writing-question" lang="en">{task.prompt.text}</p>
         <p>{task.prompt.instructions}</p>
         <p className="assessment-writing-source">建议 {task.prompt.suggested_words} 词 · 最多 {task.prompt.max_characters.toLocaleString()} 字符。建议长度不是评分标准。</p>
+        {task.prompt.checklist && <details className="focus-disclosure">
+          <summary>本题写作自查</summary>
+          <ul>{task.prompt.checklist.map(item => <li key={item}>{item}</li>)}</ul>
+        </details>}
       </section>
       <section className="focus-card assessment-writing-editor" aria-labelledby="assessment-writing-editor-title">
         <div className="assessment-writing-header">
@@ -429,6 +465,10 @@ function WritingAssessmentResult({ runId, learner, visible, onChanged, onOpenTra
         <div className="assessment-writing-header"><div><p className="focus-eyebrow">原始文本证据</p><h2 id="assessment-writing-result-title">作文已提交 · 写作能力未评估</h2></div>
           <span className="assessment-writing-version">{submission.task_version}</span></div>
         <p>提交时间 · {new Date(submission.submitted_at).toLocaleString()} · {submission.word_count} 词 · {submission.paragraph_count} 段</p>
+        {task?.prompt?.title && <details open className="focus-disclosure">
+          <summary>原题 · {task.prompt.title}</summary>
+          <p lang="en">{task.prompt.text}</p>
+        </details>}
         <pre className="assessment-writing-submitted-body" lang="en">{submission.body}</pre>
         <dl className="assessment-writing-evidence-meta">
           <div><dt>提交证据</dt><dd>{submission.submission_id}</dd></div>

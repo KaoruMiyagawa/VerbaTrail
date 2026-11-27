@@ -1,6 +1,6 @@
 import { apiRequest } from './client';
 
-export type AssessmentRun = { run_id: string; assessment_version: string; created_at: string; updated_at: string; tasks: {skill_id: string; status: string}[] };
+export type AssessmentRun = { run_id: string; assessment_version: string; created_at: string; updated_at: string; tasks: {skill_id: string; status: string; content_title?: string | null}[] };
 export type ReadingQuestion = {question_id: string; prompt: string; options: string[]; answer?: string; correct_answer?: string; explanation?: string; is_correct?: boolean; evidence_validity?: string};
 export type ReadingAssessment = {task_status: string; task_version: string; repeated_exposure: boolean; evidence_insufficient: boolean; diagnostic_quality: string; passage: string | null; questions: ReadingQuestion[]; correct_count: number | null; limitations: string[]};
 export type ListeningAssessment = Omit<ReadingAssessment, 'passage' | 'diagnostic_quality' | 'task_version'> & {
@@ -42,6 +42,8 @@ export interface SpeakingAssessment {
   limitations: string[];
 }
 export interface AssessmentWritingPrompt {
+  title?: string;
+  checklist?: string[];
   task_id: string;
   task_version: string;
   prompt_id: string;
@@ -53,6 +55,7 @@ export interface AssessmentWritingPrompt {
   source: string;
   scope: string;
 }
+export type AssessmentWritingChoice = { task_id: string; prompt_version: string };
 export interface AssessmentWritingDraft {
   body: string;
   version: number;
@@ -116,7 +119,10 @@ export const assessmentApi = {
   start: (run: string, learner: string) => apiRequest<ReadingAssessment>(path(run) + '/reading/start' + query(learner), {method:'POST'}),
   submit: (run: string, learner: string, answers: Record<string,string>, key: string) => apiRequest<ReadingAssessment>(path(run) + '/reading/submit', {method:'POST', body:JSON.stringify({learner_id:learner, answers, idempotency_key:key})}),
   writing: (run: string, learner: string, signal?: AbortSignal) => apiRequest<AssessmentWriting>(path(run) + '/writing' + query(learner), {signal}),
-  startWriting: (run: string, learner: string) => apiRequest<AssessmentWriting>(path(run) + '/writing/start' + query(learner), {method:'POST'}),
+  startWriting: (run: string, learner: string, choice?: AssessmentWritingChoice) =>
+    apiRequest<AssessmentWriting>(path(run) + '/writing/start' + query(learner), {
+      method:'POST', body: choice ? JSON.stringify(choice) : undefined,
+    }),
   saveWritingDraft: (run: string, payload: Pick<AssessmentWritingSubmitRequest, 'learner_id' | 'body' | 'version'>) => apiRequest<AssessmentWritingDraft>(path(run) + '/writing/draft', {method:'PUT', body:JSON.stringify(payload)}),
   submitWriting: (run: string, payload: AssessmentWritingSubmitRequest) => apiRequest<AssessmentWriting>(path(run) + '/writing/submit', {method:'POST', body:JSON.stringify(payload)}),
 };

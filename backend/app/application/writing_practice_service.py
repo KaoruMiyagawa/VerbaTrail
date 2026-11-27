@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.content.writing_initial_assessment import PROMPT
+from app.content.writing_initial_assessment import BY_VERSION
 from app.decision.writing_agent_schemas import WritingAgentOutcome
 from app.decision.writing_practice import (
     MAX_REVISION_CHARACTERS,
@@ -61,6 +61,7 @@ class WritingPracticeService:
     def __init__(self, db: Session, snapshot: WritingDiagnosticResult):
         self.db = db
         self.snapshot = snapshot
+        self.task_prompt = BY_VERSION[snapshot.source.task_version].prompt["text"]
 
     def _find(self) -> AssessmentWritingPractice | None:
         return self.db.scalar(select(AssessmentWritingPractice).where(
@@ -90,7 +91,8 @@ class WritingPracticeService:
             practice.decision_id,
         ):
             raise WritingPracticeConflict("The saved practice no longer matches its evidence source.")
-        if (plan.evidence_version != self.snapshot.evidence_version or plan.anchor not in self.snapshot.evidence
+        if (plan.task_prompt != self.task_prompt or plan.evidence_version != self.snapshot.evidence_version
+                or plan.anchor not in self.snapshot.evidence
                 or (plan.diagnostic_excerpt is not None and plan.diagnostic_excerpt not in anchor.quote)):
             raise WritingPracticeConflict("The saved practice citation does not match the original essay.")
         if revision and (sha256(revision.body.encode("utf-8")).hexdigest() != revision.body_sha256
@@ -135,7 +137,7 @@ class WritingPracticeService:
             raise WritingPracticeConflict("The saved diagnostic evidence version is unavailable.")
         plan = select_writing_practice(
             self.snapshot, WritingAgentOutcome.model_validate(decision.result),
-            decision_id=decision.id, task_prompt=PROMPT["text"],
+            decision_id=decision.id, task_prompt=self.task_prompt,
             questioned_hypotheses=first_outcome.followup.hypothesis_ids if first_outcome.followup else [],
         )
         practice = AssessmentWritingPractice(

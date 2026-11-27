@@ -57,10 +57,14 @@ export function AssessmentWorkspace({onNavigate,writingOnly=false}:{onNavigate:(
  const action=async(fn:()=>Promise<void>)=>{if(gate.current)return;gate.current=true;setBusy(true);setError('');try{await fn();}catch(e){if(alive.current)setError(message(e));}finally{gate.current=false;if(alive.current)setBusy(false);}};
  useEffect(()=>{alive.current=true;void action(async()=>{await refreshHistory();const id=localStorage.getItem(selectedKey);if(id)await select(id);});return()=>{alive.current=false;};},[]);
  const create=()=>void action(async()=>{let id=localStorage.getItem(createKey);if(!id){id=key();localStorage.setItem(createKey,id);}const created=await assessmentApi.create(learner,id);localStorage.removeItem(createKey);await refreshHistory();await select(created.run_id);});
- const recordStatus = (item: AssessmentRun) => writingOnly
-   ? writingStatuses[item.tasks.find(task => task.skill_id === 'writing')?.status ?? ''] ?? '写作状态不可用'
-   : item.tasks.filter(task => isAvailableSkill(task.skill_id))
+ const recordStatus = (item: AssessmentRun) => {
+   if (writingOnly) {
+     const writing = item.tasks.find(task => task.skill_id === 'writing');
+     return [writing?.content_title, writingStatuses[writing?.status ?? ''] ?? '写作状态不可用'].filter(Boolean).join(' · ');
+   }
+   return item.tasks.filter(task => isAvailableSkill(task.skill_id))
      .map(task => `${task.skill_id}: ${taskStatus(task.skill_id, task.status)}`).join(' / ');
+ };
  return <div className="learn-page assessment-page">
  <button className="focus-button-quiet" onClick={() => onNavigate(writingOnly ? 'writing' : 'home')}>
    {writingOnly ? '← 返回 Writing' : '← 返回 Learn'}
@@ -90,7 +94,7 @@ export function AssessmentWorkspace({onNavigate,writingOnly=false}:{onNavigate:(
   {(['reading','listening'] as const).map(s=><SkillTask key={`${run.run_id}:${s}`} runId={run.run_id} skill={s} visible={skill===s} onChanged={changed}/>)}
   {skill==='speaking' && <AssessmentSpeakingTask key={run.run_id} runId={run.run_id} learner={learner} onChanged={changed}/>}
   </>}
-  <AssessmentWritingTask key={run.run_id} runId={run.run_id} learner={learner} visible={writingOnly||skill==='writing'} onChanged={changed}/>
+  <AssessmentWritingTask key={run.run_id} runId={run.run_id} learner={learner} guided={writingOnly} visible={writingOnly||skill==='writing'} onChanged={changed}/>
  </>}
  </div>;
 }

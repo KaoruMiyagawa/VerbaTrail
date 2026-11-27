@@ -361,7 +361,7 @@ def recover_submit(page, run):
     return saved
 
 
-def practice_and_transfer(page, run):
+def practice_and_transfer(page, run, *, essay=ESSAY, answer=ANSWER, revision=REVISION, transfer_answers=None):
     button(page, "打开作文诊断").click()
     button(page, "开始诊断").click()
     expect(heading(page, "初始候选假设")).to_be_visible()
@@ -370,37 +370,40 @@ def practice_and_transfer(page, run):
     page.get_by_text("展开这道追问所引用的原文", exact=True).click()
     quote = page.locator(".assessment-writing-followup blockquote").first
     expect(quote).to_be_visible()
-    assert quote.inner_text() in ESSAY
-    page.locator("#writing-diagnostic-answer").fill(ANSWER)
+    assert quote.inner_text() in essay
+    page.locator("#writing-diagnostic-answer").fill(answer)
     button(page, "保存回答并更新假设").click()
     expect(heading(page, "追问后的假设更新")).to_be_visible()
     button(page, "生成探索性练习").click()
-    page.locator(REVISION_EDITOR).fill(REVISION)
+    page.locator(REVISION_EDITOR).fill(revision)
     with page.expect_response(lambda reply: "/writing/training/draft" in reply.url and reply.request.method == "PUT") as draft:
         button(page, "保存修订草稿").click()
     assert draft.value.ok
     button(page, "正式提交修订").click()
     expect(heading(page, "原文与正式修订对照")).to_be_visible()
     comparison = page.locator(".assessment-writing-practice-comparison")
-    expect(comparison).to_contain_text(REVISION)
+    expect(comparison).to_contain_text(revision)
     anchor = run.call("GET", "/training")["plan"]["anchor"]["source_reference"]["quote"]
-    assert anchor in ESSAY
+    assert anchor in essay
     expect(comparison).to_contain_text(anchor)
     button(page, "进入独立迁移").click()
     button(page, "开始独立迁移").click()
     expect(page.locator(TRANSFER_EDITOR)).to_have_value("")
     expect(page.locator(REVISION_EDITOR)).to_have_count(0)
-    expect(page.locator('[data-assessment-skill="writing"]')).not_to_contain_text(ESSAY.split("\n")[0])
+    expect(page.locator('[data-assessment-skill="writing"]')).not_to_contain_text(essay.split("\n")[0])
     transfer = run.call("GET", "/transfer")
-    assert transfer["task"]["prompt"] != PROMPT["text"]
-    assert transfer["task"]["material_id"] == "school-archive" and not transfer["repeated_exposure"]
-    page.locator(TRANSFER_EDITOR).fill(TRANSFER)
+    assert transfer["task"]["prompt"] != run.call("GET")["prompt"]["text"]
+    assert not transfer["repeated_exposure"]
+    if transfer_answers is None:
+        assert transfer["task"]["material_id"] == "school-archive"
+    response_body = TRANSFER if transfer_answers is None else transfer_answers[transfer["task"]["material_id"]]
+    page.locator(TRANSFER_EDITOR).fill(response_body)
     with page.expect_response(lambda reply: "/writing/transfer/draft" in reply.url and reply.request.method == "PUT") as draft:
         button(page, "保存迁移草稿").click()
     assert draft.value.ok
     button(page, "正式提交迁移").click()
     expect(heading(page, "迁移作答已保存 · 语义质量未评估")).to_be_visible()
-    expect(page.get_by_role("region", name="迁移作答记录")).to_contain_text(TRANSFER)
+    expect(page.get_by_role("region", name="迁移作答记录")).to_contain_text(response_body)
 
 
 def main():

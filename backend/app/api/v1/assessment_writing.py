@@ -31,6 +31,12 @@ Learner = Annotated[str, Query(min_length=1, max_length=64)]
 WORD = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*")
 
 
+class StartInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task_id: str = Field(min_length=1, max_length=64)
+    prompt_version: str = Field(min_length=1, max_length=64)
+
+
 class DraftInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     learner_id: str = Field(default="default_learner", min_length=1, max_length=64)
@@ -133,7 +139,7 @@ def _owned(db: Session, run_id: str, learner_id: str, write: bool = False) -> tu
     if task.content_version is None:
         if run.assessment_version != "initial-v2" or task.status != "not_started":
             raise HTTPException(409, "This assessment has no pinned Writing version and cannot safely enable or restore this task; start a new initial-v2 assessment.")
-    elif task.content_version != content.TASK_VERSION:
+    elif task.content_version not in content.BY_VERSION:
         raise HTTPException(409, "The pinned Writing task version is unavailable.")
     return run, task
 
@@ -151,17 +157,19 @@ def _check_state(db: Session, task: AssessmentTask) -> tuple[AssessmentWritingDr
     if row is None:
         raise HTTPException(409, "The Writing task is no longer available.")
     task, draft, submission = row
+    assignment = content.BY_VERSION.get(task.content_version)
     if task.status == "not_started":
-        if draft or submission or task.evidence_reference or task.evidence_source:
+        if assignment or draft or submission or task.evidence_reference or task.evidence_source:
             raise HTTPException(409, "Unstarted Writing task contains unexpected saved state.")
     elif task.status == "in_progress":
-        if draft is None or submission or task.evidence_reference or task.evidence_source:
+        if assignment is None or draft is None or submission or task.evidence_reference or task.evidence_source:
             raise HTTPException(409, "Writing draft state cannot be safely restored.")
     elif task.status == "completed":
-        if (draft is None or submission is None or task.evidence_source != content.SUBMISSION_SOURCE
+        if (assignment is None or draft is None or submission is None or task.evidence_source != content.SUBMISSION_SOURCE
                 or task.evidence_reference != submission.id
-                or submission.task_version != content.TASK_VERSION
-                or submission.prompt_id != content.PROMPT_ID or submission.prompt_version != content.PROMPT_VERSION
+                or submission.task_version != task.content_version
+                or submission.prompt_id != assignment.prompt["prompt_id"]
+                or submission.prompt_version != assignment.prompt["prompt_version"]
                 or draft.version != submission.draft_version + 1 or draft.body != submission.body
                 or sha256(submission.body.encode("utf-8")).hexdigest() != submission.body_sha256):
             raise HTTPException(409, "Completed Writing evidence is missing or inconsistent and cannot be safely restored.")
@@ -197,6 +205,7 @@ def _submission_view(submission: AssessmentWritingSubmission | None) -> dict | N
 
 def _view(db: Session, run: AssessmentRun, task: AssessmentTask) -> dict:
     draft, submission = _check_state(db, task)
+    assignment = content.BY_VERSION.get(task.content_version)
     updated = draft.updated_at if draft else None
     if updated and updated.tzinfo is None:
         updated = updated.replace(tzinfo=timezone.utc)
@@ -206,9 +215,9 @@ def _view(db: Session, run: AssessmentRun, task: AssessmentTask) -> dict:
         "assessment_version": run.assessment_version,
         "skill_id": "writing",
         "task_status": task.status,
-        "task_id": content.TASK_ID if task.content_version else None,
+        "task_id": assignment.prompt["task_id"] if assignment else None,
         "task_version": task.content_version,
-        "prompt": content.PROMPT if task.content_version else None,
+        "prompt": assignment.prompt if assignment else None,
         "draft": {"body": draft.body, "version": draft.version, "updated_at": updated} if draft else None,
         "submission": _submission_view(submission),
         "evidence_source": task.evidence_source,
@@ -243,8 +252,10 @@ def _owned_diagnostic_snapshot(
     _, submission = _check_state(db, task)
     if submission is None:
         raise HTTPException(409, "Submit the Writing task before requesting diagnostic evidence.")
+    assignment = content.BY_VERSION[submission.task_version]
     return task.id, build_writing_diagnostic(
-        submission, prompt=content.PROMPT["text"], instructions=content.PROMPT["instructions"],
+        submission, prompt=assignment.prompt["text"], instructions=assignment.prompt["instructions"],
+        response_focus=assignment.response_focus,
     )
 
 
@@ -418,18 +429,32 @@ def submit_transfer(
 
 
 @router.post("/start")
-def start_writing(run_id: str, learner_id: Learner = "default_learner", db: Session = Depends(get_db)) -> dict:
+def start_writing(
+    run_id: str, payload: StartInput | None = None, learner_id: Learner = "default_learner",
+    db: Session = Depends(get_db),
+) -> dict:
     run, task = _owned(db, run_id, learner_id, write=True)
+    assignment = content.LEGACY
+    if payload is not None:
+        assignment = content.GUIDED_TASKS.get(payload.task_id)
+        if assignment is None:
+            raise HTTPException(404, "Writing task was not found.")
+        if assignment.prompt["prompt_version"] != payload.prompt_version:
+            raise HTTPException(409, "The requested Writing prompt version is unavailable.")
+    version = assignment.prompt["task_version"]
     if task.status in ("in_progress", "completed"):
+        if payload is not None and task.content_version != version:
+            raise HTTPException(409, "This record already has a different pinned Writing task.")
         return _view(db, run, task)
     if task.status != "not_started":
         raise HTTPException(409, "Writing task is not startable.")
-    task.content_version = content.TASK_VERSION
+    _check_state(db, task)
+    task.content_version = version
     task.repeated_exposure = db.scalar(select(AssessmentTask.id).join(AssessmentRun).where(
         AssessmentRun.learner_id == run.learner_id,
         AssessmentTask.id != task.id,
         AssessmentTask.skill_id == "writing",
-        AssessmentTask.content_version == content.TASK_VERSION,
+        AssessmentTask.content_version == version,
     ).limit(1)) is not None
     task.status = "in_progress"
     draft = AssessmentWritingDraft(assessment_task_id=task.id, body="", version=0, updated_at=utc_now())
@@ -463,8 +488,10 @@ def save_draft(run_id: str, payload: DraftInput, db: Session = Depends(get_db)) 
 @router.post("/submit")
 def submit_writing(run_id: str, payload: SubmitInput, db: Session = Depends(get_db)) -> dict:
     run, task = _owned(db, run_id, payload.learner_id, write=True)
-    if (payload.task_version != content.TASK_VERSION or payload.prompt_id != content.PROMPT_ID
-            or payload.prompt_version != content.PROMPT_VERSION or task.content_version != payload.task_version):
+    assignment = content.BY_VERSION.get(task.content_version)
+    if (assignment is None or payload.task_version != task.content_version
+            or payload.prompt_id != assignment.prompt["prompt_id"]
+            or payload.prompt_version != assignment.prompt["prompt_version"]):
         raise HTTPException(409, "Submission does not match this run's pinned Writing task and prompt versions.")
     draft, prior = _check_state(db, task)
     if prior is not None:

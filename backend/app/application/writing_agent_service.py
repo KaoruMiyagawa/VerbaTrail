@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.content.writing_initial_assessment import PROMPT
+from app.content.writing_initial_assessment import BY_VERSION
 from app.decision.writing_agent import (
     MODEL_PROMPT_VERSION,
     plan_model_request,
@@ -199,8 +199,9 @@ class WritingAgentService:
         fallback = self._local_reason(allow_model)
         planned = None
         if fallback is None:
+            prompt = BY_VERSION[snapshot.source.task_version].prompt
             planned = plan_model_request(
-                snapshot, prompt=PROMPT["text"], instructions=PROMPT["instructions"],
+                snapshot, prompt=prompt["text"], instructions=prompt["instructions"],
                 prior=prior, answer=answer, remaining_tokens=min(
                     token_budget, self.settings.diagnostic_session_token_budget,
                 ) - sum(_charged(item) for item in decisions.values()),

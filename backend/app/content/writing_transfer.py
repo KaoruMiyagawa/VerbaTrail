@@ -70,3 +70,32 @@ CATALOG = (
         prompt="Recommend one approach. Refer to a detail from the pilot and show how it supports your recommendation, taking the other detail into account.",
     ),
 )
+
+
+GUIDED_CATALOG_VERSION = "writing-guided-transfer-v1"
+GUIDED_MATERIALS = (
+    ("night-sky", "astronomy-outreach", "Stargazing at the observatory",
+     "An observatory can run one long stargazing session or several shorter sessions. In a trial, visitors arriving late missed the only demonstration, while those who stayed longer had more time to ask questions."),
+    ("theatre-sound", "theatre-access", "Preparing for a theatre performance",
+     "A theatre can email a description of its loud sound effects or offer a short preview before the performance. In a trial, several visitors valued hearing the effects at low volume, but some could only arrive just before the show."),
+    ("wetland-path", "wetland-conservation", "Viewing birds at a wetland",
+     "A wetland reserve can move its viewing path farther from nesting birds or close the path at certain times. Staff noticed that birds returned soon after quiet periods began, while visitors valued access early in the morning."),
+    ("train-platform", "rail-navigation", "Helping passengers find a platform",
+     "A railway station can add large overhead signs or place attendants at busy junctions. During a trial, attendants helped passengers with unusual routes, while the signs were visible even when several trains arrived together."),
+    ("music-collection", "music-preservation", "Preserving a collection of live music",
+     "A local radio archive can digitise fragile concert tapes or catalogue interviews with musicians first. Some concert tapes are deteriorating, while the people who can identify the interviews may soon move away."),
+)
+GUIDED_PROMPTS: dict[WritingAspect, str] = {
+    "position": "Write a short recommendation. State which option you would choose and explain how it addresses the main need in the material.",
+    "reasons": "Recommend one option. Develop one reason by explaining how it would work in a specific situation described in the material.",
+    "reasoning_link": "Recommend one option and use a specific detail from the material. Explain why that detail supports your recommendation, taking the other option into account.",
+}
+GUIDED_CATALOG = tuple(
+    WritingTransferTask(
+        task_id=f"writing-transfer-{material_id}-{aspect}", content_version=f"{material_id}-{aspect}-v1",
+        material_id=material_id, topic_id=topic_id, aspect=aspect, title=title, material=material,
+        prompt=prompt, catalog_version=GUIDED_CATALOG_VERSION,
+    )
+    for material_id, topic_id, title, material in GUIDED_MATERIALS
+    for aspect, prompt in GUIDED_PROMPTS.items()
+)

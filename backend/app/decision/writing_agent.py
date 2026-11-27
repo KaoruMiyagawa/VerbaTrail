@@ -148,7 +148,7 @@ def rules_outcome(
             method="deterministic_rules", method_version=FALLBACK_VERSION, fallback_reason=reason,
             argument_analysis=[], hypotheses=hypotheses,
             followup=snapshot.followup_suggestions[0] if followup_limit else None,
-            decision_reason=("The clarification can distinguish an unstated position from an unstated reasoning link."
+            decision_reason=(snapshot.followup_suggestions[0].discriminating_reason
                              if followup_limit else "The configured follow-up limit is zero."),
             unresolved_uncertainties=snapshot.unresolved_uncertainties,
         )

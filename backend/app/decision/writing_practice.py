@@ -34,6 +34,7 @@ EXERCISES: dict[WritingAspect, tuple[str, str, str]] = {
     ),
 }
 RULE_ASPECTS: dict[str, WritingAspect] = {
+    "task_coverage_unclear": "reasons",
     "position_unclear": "position",
     "reason_underdeveloped": "reasons",
     "reasoning_link_unclear": "reasoning_link",
@@ -105,6 +106,10 @@ def select_writing_practice(
         (essay[item] for item in contextual_ids if item in essay), snapshot.evidence[0],
     )
     title, instructions, new_evidence = EXERCISES[aspect]
+    if target and target.id == "task_coverage_unclear":
+        title = "展开一道题目要求"
+        instructions = ("Choose one part of the original task. Use the quoted passage as a starting point, "
+                        "answer that part directly, and develop one reason or example that supports your answer.")
     if link:
         reason = "该候选假设在诊断中关联了原文摘录。本练习用于获得新的表述，以便复核这种解释。"
     elif target and target.id in questioned_hypotheses:
