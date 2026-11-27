@@ -1441,3 +1441,32 @@ class AssessmentWritingTransferResponse(Base):
 @event.listens_for(AssessmentWritingTransferResponse, "before_delete")
 def _protect_writing_transfer_response(_mapper: Any, _connection: Any, _target: Any) -> None:
     raise ImmutableRecordError("A formal Writing transfer response is immutable.")
+
+
+class AssessmentWritingEvaluation(Base):
+    """A single reserved semantic evaluation of a formal Writing stage."""
+
+    __tablename__ = "assessment_writing_evaluations"
+    __table_args__ = (
+        UniqueConstraint("submission_id", "stage", name="uq_writing_evaluation_stage"),
+        UniqueConstraint("model_call_id", name="uq_writing_evaluation_model_call"),
+        CheckConstraint("stage IN ('revision', 'transfer')", name="ck_writing_evaluation_stage"),
+        CheckConstraint("reserved_tokens > 0", name="ck_writing_evaluation_reservation"),
+        CheckConstraint("completed_at IS NOT NULL OR (result IS NULL AND failure IS NULL AND model_call_id IS NULL)",
+                        name="ck_writing_evaluation_pending"),
+        CheckConstraint("completed_at IS NULL OR ((result IS NULL) != (failure IS NULL))",
+                        name="ck_writing_evaluation_final"),
+    )
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("awe"))
+    submission_id: Mapped[str] = mapped_column(
+        ForeignKey("assessment_writing_submissions.id", ondelete="CASCADE"), nullable=False,
+    )
+    stage: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    reserved_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    recover_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure: Mapped[str | None] = mapped_column(String(40))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    model_call_id: Mapped[str | None] = mapped_column(ForeignKey("model_calls.id", ondelete="RESTRICT"))
+    model_call: Mapped["ModelCall | None"] = relationship()

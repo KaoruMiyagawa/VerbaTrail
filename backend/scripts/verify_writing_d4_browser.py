@@ -218,6 +218,8 @@ def verify_training_and_transfer(browser, client, ui, expect):
         expect(revision).to_have_value(REVISION)
         button(page, "正式提交修订").click()
         expect(heading(page, "原文与正式修订对照")).to_be_visible()
+        expect(page.get_by_role("region", name="修订语义反馈")).to_contain_text("语义尚未评价")
+        expect(button(page, "评价正式修订")).to_have_count(0)
         button(page, "进入独立迁移").click()
         button(page, "开始独立迁移").click()
         transfer = page.locator(TRANSFER_EDITOR)
@@ -234,11 +236,13 @@ def verify_training_and_transfer(browser, client, ui, expect):
         page.reload(wait_until="domcontentloaded")
         expect(transfer).to_have_value(TRANSFER)
         button(page, "正式提交迁移").click()
-        result = heading(page, "迁移作答已保存 · 语义质量未评估")
+        result = heading(page, "迁移作答已保存")
         expect(result).to_be_visible()
         page.reload(wait_until="domcontentloaded")
         expect(result).to_be_visible()
         expect(page.get_by_role("region", name="迁移作答记录")).to_contain_text(TRANSFER)
+        expect(page.get_by_role("region", name="独立迁移语义反馈")).to_contain_text("语义尚未评价")
+        expect(button(page, "评价迁移作答")).to_have_count(0)
         assert run.call("GET", "/transfer")["response"]["observation"]["evaluation_status"] == "not_assessed"
         assert run.call("GET", "/training")["revision"]["body"] == REVISION
         assert run.call("GET")["submission"]["body"] == ESSAY

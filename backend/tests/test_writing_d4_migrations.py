@@ -14,7 +14,7 @@ from app.content.writing_initial_assessment import TASK_VERSION, PROMPT_ID, PROM
 from app.persistence.database import Base, create_db_engine
 from app.persistence.migrations_runner import get_alembic_config, upgrade_database
 from app.persistence.models import (
-    AssessmentRun, AssessmentTask, AssessmentWritingDiagnosticDecision, AssessmentWritingPractice,
+    AssessmentRun, AssessmentTask, AssessmentWritingDiagnosticDecision, AssessmentWritingEvaluation, AssessmentWritingPractice,
     AssessmentWritingPracticeRevision, AssessmentWritingSubmission, AssessmentWritingTransfer,
     AssessmentWritingTransferResponse, ModelCall,
 )
@@ -30,10 +30,12 @@ ASSIGNMENT = AssessmentWritingTransfer.__table__
 RESPONSE = AssessmentWritingTransferResponse.__table__
 ESSAYS = AssessmentWritingSubmission.__table__
 AUDIT = ModelCall.__table__
+EVALUATION_REV = "0017_writing_evaluation"
 STAGES = {
     DIAGNOSTIC: (DECISION,),
     PRACTICE: (PLAN, REVISION),
     TRANSFER_REV: (ASSIGNMENT, RESPONSE),
+    EVALUATION_REV: (AssessmentWritingEvaluation.__table__,),
 }
 
 
@@ -91,7 +93,7 @@ def row_count(connection, table):
 def test_linear_upgrade_and_orm_parity(isolated_engine):
     _, engine, url = isolated_engine
     revisions = ScriptDirectory.from_config(get_alembic_config(url))
-    assert revisions.get_heads() == [TRANSFER_REV]
+    assert revisions.get_heads() == [EVALUATION_REV]
     chain = (D1, *STAGES)
     for prior, next_revision in zip(chain, chain[1:]):
         assert revisions.get_revision(next_revision).down_revision == prior

@@ -15,16 +15,21 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db, get_model_provider
 from app.application.writing_agent_service import WritingAgentService, WritingDiagnosticConflict
 from app.application.writing_diagnostic_service import build_writing_diagnostic
+from app.application.writing_evaluation_service import WritingEvaluationConflict, WritingEvaluationService
 from app.application.writing_practice_service import WritingPracticeConflict, WritingPracticeService, WritingPracticeView
 from app.application.writing_transfer_service import WritingTransferConflict, WritingTransferService, WritingTransferView
 from app.config import Settings, get_settings
 from app.content import writing_initial_assessment as content
 from app.content.writing_transfer import MAX_CHARACTERS as MAX_TRANSFER_CHARACTERS
 from app.decision.writing_agent_schemas import MAX_ANSWER_CHARACTERS, WritingAgentSessionView
+from app.decision.writing_evaluation import EvaluationInput, EvaluationView, SourceText, Stage
 from app.decision.writing_practice import MAX_REVISION_CHARACTERS
 from app.decision.writing_schemas import WritingDiagnosticResult
 from app.model_provider import ModelProvider
-from app.persistence.models import AssessmentRun, AssessmentTask, AssessmentWritingDraft, AssessmentWritingSubmission, new_id, utc_now
+from app.persistence.models import (
+    AssessmentRun, AssessmentTask, AssessmentWritingDiagnosticDecision, AssessmentWritingDraft,
+    AssessmentWritingSubmission, new_id, utc_now,
+)
 
 router = APIRouter(prefix="/assessment-runs/{run_id}/writing", tags=["assessment"])
 Learner = Annotated[str, Query(min_length=1, max_length=64)]
@@ -116,6 +121,11 @@ class TransferSubmitInput(PracticeSubmitInput):
         if not WORD.search(value):
             raise ValueError("Enter some text before submitting a Writing transfer response.")
         return value
+
+
+class EvaluationConsent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    allow_model: bool = Field(strict=True)
 
 
 def _write_lock(db: Session) -> None:
@@ -426,6 +436,67 @@ def submit_transfer(
     response.headers["Cache-Control"] = "no-store"
     with _transfer(db, run_id, learner_id, write=True) as service:
         return service.submit(payload.body, payload.version, payload.idempotency_key)
+
+
+def _evaluation(
+    run_id: str, learner_id: str, stage: Stage, agent: WritingAgentService, *, write: bool,
+) -> EvaluationView:
+    db = agent.db
+    run, task = _owned(db, run_id, learner_id, write=write)
+    _, submission = _check_state(db, task)
+    if submission is None:
+        raise HTTPException(409, "A formal Writing submission is required.")
+    assignment = content.BY_VERSION[submission.task_version]
+    snapshot = build_writing_diagnostic(
+        submission, prompt=assignment.prompt["text"], instructions=assignment.prompt["instructions"],
+        response_focus=assignment.response_focus,
+    )
+    try:
+        practice = WritingPracticeService(db, snapshot).read()
+        if practice is None or practice.revision is None:
+            raise WritingEvaluationConflict("Formally submit the Writing revision before requesting feedback.")
+        plan = practice.plan
+        focus = next((item.statement for item in plan.hypotheses if item.id == plan.focus_hypothesis_id), None)
+        context = {"training_aspect": plan.aspect, "training_goal": plan.instructions, "candidate_issue": focus}
+        if stage == "revision":
+            decision = db.get(AssessmentWritingDiagnosticDecision, plan.decision_id)
+            if decision is None or decision.submission_id != submission.id or decision.completed_at is None:
+                raise WritingEvaluationConflict("The revision's original diagnostic context is missing.")
+            source = EvaluationInput(submission.id, stage, {
+                "original": SourceText(submission.id, submission.body),
+                "revision": SourceText(practice.revision.id, practice.revision.body),
+            }, context | {"original_prompt": plan.task_prompt, "learner_reply": decision.answer_body})
+        else:
+            comparison = WritingTransferService(db, submission, run.learner_id).comparison_context()
+            source = EvaluationInput(submission.id, stage, {
+                "transfer": SourceText(comparison.transfer.id, comparison.transfer.body),
+            }, context | {"material": comparison.task.material, "transfer_prompt": comparison.task.prompt,
+                          "material_version": comparison.task.content_version},
+                repeated_exposure=comparison.observation.repeated_exposure)
+        evaluator = WritingEvaluationService(agent, task.id, source)
+        return evaluator.start() if write else evaluator.read()
+    except (WritingEvaluationConflict, WritingPracticeConflict, WritingTransferConflict) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/evaluations/{stage}")
+def get_evaluation(
+    run_id: str, stage: Stage, response: Response, learner_id: Learner = "default_learner",
+    agent: WritingAgentService = Depends(_writing_agent),
+) -> EvaluationView:
+    response.headers["Cache-Control"] = "no-store"
+    return _evaluation(run_id, learner_id, stage, agent, write=False)
+
+
+@router.post("/evaluations/{stage}")
+def evaluate(
+    run_id: str, stage: Stage, payload: EvaluationConsent, response: Response,
+    learner_id: Learner = "default_learner", agent: WritingAgentService = Depends(_writing_agent),
+) -> EvaluationView:
+    response.headers["Cache-Control"] = "no-store"
+    if not payload.allow_model:
+        raise HTTPException(422, "Authorize this stage before requesting model feedback.")
+    return _evaluation(run_id, learner_id, stage, agent, write=True)
 
 
 @router.post("/start")

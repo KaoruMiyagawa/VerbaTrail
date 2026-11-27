@@ -66,7 +66,7 @@ def benchmark(api, *, live: bool):
     }, ensure_ascii=False))
 
 
-def run_live():
+def run_live(runner=None):
     from fastapi.testclient import TestClient
 
     from app.api.v1.dependencies import get_model_provider
@@ -90,7 +90,10 @@ def run_live():
         app = create_app(settings)
         app.dependency_overrides[get_settings] = lambda: settings
         with TestClient(app) as api:
-            benchmark(api, live=True)
+            if runner is None:
+                benchmark(api, live=True)
+            else:
+                runner(api)
     return 0
 
 
@@ -165,7 +168,7 @@ def desktop_workflow(page, fixture, screenshots):
                 "join the next session without missing the introduction.")
     page.locator(TRANSFER_EDITOR).fill(transfer)
     button(page, "正式提交迁移").click()
-    expect(heading(page, "迁移作答已保存 · 语义质量未评估")).to_be_visible()
+    expect(heading(page, "迁移作答已保存")).to_be_visible()
     original = run.call("GET")["submission"]
     assert original["body"] == case.body and not original["ability_evidence_valid"]
     return run.run_id, (original, run.call("GET", "/diagnostic/session"),
@@ -202,7 +205,7 @@ def run_desktop(executable, screenshots):
                 expect(page.get_by_text("对追问回答的候选理解", exact=True)).to_be_visible()
                 expect(heading(page, "原文与正式修订对照")).to_be_visible()
                 button(page, "进入独立迁移").click()
-                expect(heading(page, "迁移作答已保存 · 语义质量未评估")).to_be_visible()
+                expect(heading(page, "迁移作答已保存")).to_be_visible()
                 run = WritingRun(fixture, run_id, LEARNER)
                 assert (run.call("GET")["submission"], run.call("GET", "/diagnostic/session"),
                         run.call("GET", "/training"), run.call("GET", "/transfer")) == records

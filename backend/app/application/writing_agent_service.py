@@ -28,7 +28,7 @@ from app.decision.writing_agent_schemas import (
 from app.decision.writing_schemas import WritingDiagnosticResult
 from app.domain.enums import ModelCallStatus
 from app.model_provider import ModelProvider, ModelProviderError
-from app.persistence.models import AssessmentTask, AssessmentWritingDiagnosticDecision, new_id, utc_now
+from app.persistence.models import AssessmentTask, AssessmentWritingDiagnosticDecision, AssessmentWritingEvaluation, new_id, utc_now
 from app.persistence.repositories import LearningRepository
 
 Decision = AssessmentWritingDiagnosticDecision
@@ -42,11 +42,18 @@ def _utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def _charged(decision: Decision) -> int:
+def charged_writing_tokens(decision: Decision | AssessmentWritingEvaluation) -> int:
     call = decision.model_call
     if call and call.total_tokens > 0:
         return call.total_tokens
     return decision.reserved_tokens
+
+
+def lock_writing_task(db: Session, task_id: str) -> None:
+    if db.get_bind().dialect.name == "sqlite":
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    else:
+        db.execute(select(AssessmentTask.id).where(AssessmentTask.id == task_id).with_for_update()).one()
 
 
 def _answer(decision: Decision, question_id: str) -> WritingAgentAnswer | None:
@@ -119,7 +126,7 @@ class WritingAgentService:
         return WritingAgentSessionView(
             source=snapshot.source, evidence_version=snapshot.evidence_version, evidence=snapshot.evidence,
             state=state, model_available=self.model_available,
-            tokens_charged=sum(_charged(item) for item in decisions.values()),
+            tokens_charged=sum(charged_writing_tokens(item) for item in decisions.values()),
             tokens_reported=sum(item.model_call.total_tokens for item in decisions.values() if item.model_call),
             tokens_pending_reservation=sum(item.reserved_tokens for item in decisions.values() if item.result is None),
             token_budget=initial.token_budget if initial else max(0, self.settings.diagnostic_session_token_budget),
@@ -136,13 +143,6 @@ class WritingAgentService:
         if not self.model_available:
             return "model_unavailable"
         return None if allow_model else "model_not_requested"
-
-    def _relock_task(self, task_id: str) -> None:
-        # Same lock as the assessment router took for the reservation.
-        if self.db.get_bind().dialect.name == "sqlite":
-            self.db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        else:
-            self.db.execute(select(AssessmentTask.id).where(AssessmentTask.id == task_id).with_for_update()).one()
 
     def advance(
         self,
@@ -206,7 +206,7 @@ class WritingAgentService:
                 snapshot, prompt=prompt["text"], instructions=prompt["instructions"],
                 prior=prior, answer=answer, remaining_tokens=min(
                     token_budget, self.settings.diagnostic_session_token_budget,
-                ) - sum(_charged(item) for item in decisions.values()),
+                ) - sum(charged_writing_tokens(item) for item in decisions.values()),
                 followup_limit=followup_limit, settings=self.settings, task_focus=content.response_focus,
             )
             if planned is None:
@@ -231,7 +231,7 @@ class WritingAgentService:
         active = current.result is None and utc_now() < _utc(current.recover_after)
         self.db.rollback()
         if not active:
-            self._relock_task(task_id)
+            lock_writing_task(self.db, task_id)
             return self.advance(
                 snapshot, task_id=task_id, key=key, allow_model=allow_model, recover_decision_id=decision_id,
                 question_id=question_id, answer_body=answer_body,
@@ -273,7 +273,7 @@ class WritingAgentService:
             )
         if outcome is None:
             outcome = rules_outcome(snapshot, prior, answer, followup_limit, fallback or "model_error")
-        self._relock_task(task_id)
+        lock_writing_task(self.db, task_id)
         saved = self.db.get(Decision, decision_id, populate_existing=True)
         if saved is None:
             raise WritingDiagnosticConflict("The Writing decision is no longer available.")

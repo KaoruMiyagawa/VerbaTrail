@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../api/client';
+import { WritingEvaluationPanel } from './WritingEvaluationPanel';
 import { writingTransfer, type WritingTransfer } from '../api/writingTransfer';
 import { readWritingBuffer, writeWritingBuffer, writingBufferIsPersistent } from './writingRecoveryStorage';
 
@@ -178,7 +179,10 @@ export function WritingTransferPanel({ runId, learner, onBack }: {
           </button>
         </div>
       </form>}
-      {assignment.response && <TransferResult response={assignment.response} />}
+      {assignment.response && <>
+        <TransferResult response={assignment.response} />
+        <WritingEvaluationPanel key={assignment.response.id} runId={runId} learner={learner} stage="transfer" />
+      </>}
     </>}
   </section>;
 }
@@ -186,7 +190,7 @@ export function WritingTransferPanel({ runId, learner, onBack }: {
 function TransferResult({ response }: { response: NonNullable<WritingTransfer['response']> }) {
   const { observation, lineage } = response;
   return <section aria-label="迁移作答记录">
-    <h3>迁移作答已保存 · 语义质量未评估</h3>
+    <h3>迁移作答已保存</h3>
     <p>{targetLabels[observation.target]} · {observation.word_count} 词 · {observation.paragraph_count} 段</p>
     <p>材料与训练不同 · {observation.repeated_exposure ? '已有派发记录' : '首次记录到派发'} · 证据不足</p>
     <pre className="assessment-writing-submitted-body" lang="en">{response.body}</pre>

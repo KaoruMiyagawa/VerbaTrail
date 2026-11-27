@@ -75,17 +75,23 @@ def plan_model_request(
             asked_question=prior.followup.question if prior.followup else None,
             learner_answer={"evidence_id": "reply", "body": answer.body},
         )
+    return plan_writing_request(payload, SYSTEM_PROMPT, MODEL_PROMPT_VERSION, remaining_tokens, settings)
+
+
+def plan_writing_request(
+    payload: dict, system_prompt: str, version: str, remaining_tokens: int, settings: Settings,
+) -> tuple[ModelRequest, int] | None:
     serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     # Follow the existing Agent's prompt estimate, with extra room for non-ASCII text.
     # This is a reservation, not a provider-specific tokenizer.
-    text = SYSTEM_PROMPT + serialized
+    text = system_prompt + serialized
     estimated_input = (len(text) + 2) // 3 + len(text.encode("utf-8")) - len(text) + 128
     completion = min(settings.model_max_tokens_per_call, remaining_tokens - estimated_input, 8192)
     if completion < 256:
         return None
     return ModelRequest(
-        prompt_version=MODEL_PROMPT_VERSION,
-        system_prompt=SYSTEM_PROMPT,
+        prompt_version=version,
+        system_prompt=system_prompt,
         user_prompt=serialized,
         max_tokens=completion,
         max_attempts=1,

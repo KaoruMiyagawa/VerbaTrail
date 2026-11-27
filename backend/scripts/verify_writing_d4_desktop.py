@@ -402,7 +402,7 @@ def practice_and_transfer(page, run, *, essay=ESSAY, answer=ANSWER, revision=REV
         button(page, "保存迁移草稿").click()
     assert draft.value.ok
     button(page, "正式提交迁移").click()
-    expect(heading(page, "迁移作答已保存 · 语义质量未评估")).to_be_visible()
+    expect(heading(page, "迁移作答已保存")).to_be_visible()
     expect(page.get_by_role("region", name="迁移作答记录")).to_contain_text(response_body)
 
 

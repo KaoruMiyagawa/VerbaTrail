@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../api/client';
+import { WritingEvaluationPanel } from './WritingEvaluationPanel';
 import { writingPractice, type SubmitRevision, type WritingPractice } from '../api/writingPractice';
 import { readWritingBuffer, writeWritingBuffer, writingBufferIsPersistent } from './writingRecoveryStorage';
 
@@ -147,6 +148,7 @@ export function WritingPracticePanel({ runId, learner, submissionId, onOpenTrans
       <PracticeInstructions practice={practice} />
       {practice.revision ? <>
         <RevisionResult practice={practice} revision={practice.revision} />
+        <WritingEvaluationPanel key={practice.revision.id} runId={runId} learner={learner} stage="revision" />
         <button type="button" className="focus-button-secondary" onClick={onOpenTransfer}>进入独立迁移</button>
         {local?.practiceId === practice.id && local.body !== practice.revision.body && <details>
           <summary>查看未采用的本地文字</summary>

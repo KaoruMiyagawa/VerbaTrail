@@ -181,7 +181,7 @@ def create_test_app():
     root = Path(os.environ["WRITING_D4_ROOT"])
     mode = os.environ["WRITING_D4_MODE"]
     if mode not in {"disabled", "valid", "hold", "timeout", "provider-budget", "overrun", "json",
-                    "evidence", "excerpt", "answer-only", "w31", "wrong-citation", "contrast", "band"}:
+                    "evidence", "excerpt", "answer-only", "w31", "w32", "wrong-citation", "contrast", "band"}:
         raise ValueError(f"Unknown Writing D4 provider scenario: {mode}")
     settings = Settings(
         _env_file=None, APP_ENV="production", API_V1_PREFIX="/api/v1",
@@ -208,7 +208,18 @@ def create_test_app():
             return ModelBudgetExceededError("Synthetic provider budget limit")
         if mode == "json":
             return "{invalid JSON"
-        if mode == "w31":
+        if mode == "w32" and request.prompt_version.startswith("writing-semantic-evaluation-"):
+            from scripts.writing_w32_cases import scripted_evaluation
+
+            if (root / "pause-evaluation").exists():
+                (root / "evaluation-called").touch()
+                wait_until((root / "release-evaluation").exists, seconds=30, label="evaluation release")
+            proposal = scripted_evaluation(json.loads(request.user_prompt))
+            if (root / "invalid-evaluation").exists():
+                proposal["findings"][0]["citations"][0]["quote"] = "This quotation was invented."
+            tokens = 4096 if (root / "overrun-evaluation").exists() else 600
+            return proposal, TokenUsage(prompt_tokens=tokens - 350, completion_tokens=350, total_tokens=tokens)
+        if mode in {"w31", "w32"}:
             from scripts.writing_w31_cases import scripted_proposal
 
             return scripted_proposal(json.loads(request.user_prompt)), TokenUsage(
@@ -235,8 +246,9 @@ def create_test_app():
         return proposal, TokenUsage(prompt_tokens=prompt_tokens, completion_tokens=3, total_tokens=prompt_tokens + 3)
 
     provider = FakeModelProvider(
-        [scripted] * (40 if mode == "w31" else 2),
-        provider_name="writing-w31-test-double" if mode == "w31" else "writing-d4-test-double", max_retries=0,
+        [scripted] * (60 if mode in {"w31", "w32"} else 2),
+        provider_name={"w31": "writing-w31-test-double", "w32": "writing-w32-test-double"}.get(mode, "writing-d4-test-double"),
+        max_retries=0,
     )
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_model_provider] = lambda: provider
