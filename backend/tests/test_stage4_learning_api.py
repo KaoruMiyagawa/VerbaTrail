@@ -1121,7 +1121,8 @@ def test_openapi_schema_endpoint_inventory(seeded_client: TestClient) -> None:
     paths = schema["paths"]
 
     # The skill-specific routes are public alongside shared APIs.
-    assert len(paths) == 74
+    assert len(paths) == 81
+    assert set(paths["/api/v1/listening/lessons"]) == {"get"}
     assert "POST" in {method.upper() for method in paths["/api/v1/profile/evidence-revalidation"]}
     assert {
         "/api/v1/learner-model",
@@ -1147,7 +1148,7 @@ def test_openapi_schema_endpoint_inventory(seeded_client: TestClient) -> None:
         "/api/v1/assessment-runs/{run_id}/writing/start",
         "/api/v1/assessment-runs/{run_id}/writing/draft",
         "/api/v1/assessment-runs/{run_id}/writing/submit",
-        "/api/v1/listening/lesson", "/api/v1/listening/sessions",
+        "/api/v1/listening/lesson", "/api/v1/listening/lessons", "/api/v1/listening/sessions",
         "/api/v1/listening/sessions/{session_id}", "/api/v1/listening/sessions/{session_id}/submit",
         "/api/v1/listening/history",
         "/api/v1/reading/articles", "/api/v1/reading/articles/{article_id}",
@@ -1167,11 +1168,11 @@ def test_openapi_schema_endpoint_inventory(seeded_client: TestClient) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     ]
-    assert len(public_operations) == 80
+    assert len(public_operations) == 88
     stage4_public_operations = [
         op for op in public_operations if op[1] != "/api/v1/health"
     ]
-    assert len(stage4_public_operations) == 79
+    assert len(stage4_public_operations) == 87
 
     # Hidden alias GET /api/v1/dashboard/summary is functional (200) but excluded from OpenAPI schema
     assert "/api/v1/dashboard/summary" not in paths

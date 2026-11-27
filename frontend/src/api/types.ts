@@ -21,7 +21,12 @@ export type QuestionType =
   | 'code_trace'
   | 'code_writing'
   | 'multiple_choice'
-  | 'matching_headings';
+  | 'matching_headings'
+  | 'single_choice'
+  | 'multi_select'
+  | 'table_fill'
+  | 'sentence_fill'
+  | 'matching';
 export type ExamVariant = 'academic' | 'general_training' | 'ukvi_academic' | 'ukvi_general_training' | 'life_skills_a1' | 'life_skills_a2' | 'life_skills_b1';
 export interface ExamCatalogEntry { code: ExamVariant; label: string; base_variant: string | null; scoring_system: 'band' | 'pass_fail'; availability: 'available' | 'planned'; purpose: string; spec_version: string; }
 export interface ExamPreparationProfile { learner_id: string; selection_persisted: boolean; exam_variant: ExamVariant; selection_status: 'available' | 'planned'; goal_type: 'band' | 'pass'; target_overall_band: number | null; target_skill_bands: Record<string, number> | null; target_outcome: 'pass' | null; exam_date: string | null; actual_level_status: 'not_assessed' | 'assessed'; current_skill_bands: Record<string, number | null>; spec_version: string; }

@@ -54,10 +54,11 @@ class Item:
     options: tuple[str, str, str]
     correct_index: int
     explanation: str
+    audio_version: str = VERSION
 
     @property
     def audio_url(self) -> str:
-        return f"/audio/listening/{VERSION}/{self.id}.mp3"
+        return f"/audio/listening/{self.audio_version}/{self.id}.mp3"
 
     def public(self, answer: int | None = None) -> dict:
         result = {"id": self.id, "scenario": self.scenario, "question": self.question,

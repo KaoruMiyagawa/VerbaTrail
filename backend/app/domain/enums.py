@@ -21,6 +21,11 @@ class QuestionType(StrEnum):
     CODE_WRITING = "code_writing"
     MULTIPLE_CHOICE = "multiple_choice"
     MATCHING_HEADINGS = "matching_headings"
+    SINGLE_CHOICE = "single_choice"
+    MULTI_SELECT = "multi_select"
+    TABLE_FILL = "table_fill"
+    SENTENCE_FILL = "sentence_fill"
+    MATCHING = "matching"
 
 
 class SessionStatus(StrEnum):

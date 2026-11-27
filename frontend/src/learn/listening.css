@@ -1,0 +1,114 @@
+.listening-page {
+  max-width: 60rem;
+  margin-inline: auto;
+}
+
+.listening-catalogue-toolbar,
+.listening-card-actions,
+.listening-card-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.listening-catalogue-toolbar {
+  justify-content: space-between;
+  margin-block: 16px 12px;
+}
+
+.listening-catalogue-toolbar label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--focus-secondary);
+}
+
+.listening-catalogue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listening-catalogue li {
+  min-width: 0;
+  padding: clamp(16px, 2.4vw, 24px);
+}
+
+.listening-catalogue article {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto auto;
+  gap: 8px;
+  height: 100%;
+}
+
+.listening-catalogue h3 {
+  margin: 0;
+  color: var(--focus-ink);
+  font-family: var(--vt-serif);
+  font-size: 1.3rem;
+}
+
+.listening-catalogue p,
+.listening-audio .listening-material-meta {
+  margin: 0;
+  color: var(--focus-secondary);
+}
+
+.listening-material-meta,
+.listening-card-progress,
+.listening-item-instructions {
+  font-size: .875rem;
+  color: var(--focus-secondary);
+}
+
+.listening-card-progress {
+  font-weight: 600;
+}
+
+.listening-back {
+  margin-bottom: 12px;
+}
+
+.listening-input {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--focus-line);
+  border-radius: 7px;
+  color: var(--focus-ink);
+  background-color: var(--focus-surface);
+  font: inherit;
+}
+
+.listening-input:focus-visible {
+  outline: 2px solid var(--focus-blue);
+  outline-offset: 2px;
+}
+
+.listening-fill-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.listening-fill-table :is(th, td) {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--focus-line);
+}
+
+.listening-fill-table .listening-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.listening-history small {
+  display: block;
+  color: var(--focus-secondary);
+  overflow-wrap: anywhere;
+}

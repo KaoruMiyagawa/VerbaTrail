@@ -133,7 +133,7 @@ def verify(playwright, executable, screenshots):
                 _, stopped = observation.enter_context(watch_backend(process.pid, profile, port))
                 open_listening(page)
                 with page.expect_response(lambda r: r.url.endswith(SESSIONS) and r.request.method == "POST") as created:
-                    click(page, "开始练习")
+                    click(page.get_by_role("article", name=LESSON["title"]), "开始练习")
                 data = created.value.json()
                 assert created.value.ok
                 session_path = f"{SESSIONS}/{data['session_id']}"
@@ -165,7 +165,7 @@ def verify(playwright, executable, screenshots):
                 expect(page.get_by_role("heading", name="本次结果：1 / 5")).to_be_visible()
                 expect(page.get_by_text(content.TRANSFERS["qualifier"][0].transcript, exact=True)).to_be_visible()
                 # Exercise the server-backed history entry as well as the active-session shortcut.
-                click(page, "再做一次")
+                click(page, "← 返回材料列表")
                 page.get_by_role("button", name=re.compile(r"本次成绩 1\/5.*打开记录")).click()
                 click(page.locator(".listening-question").nth(0), "进入错题教学")
                 expect(page.get_by_text(content.TRANSFERS["distractor"][0].transcript, exact=True)).to_be_visible()
