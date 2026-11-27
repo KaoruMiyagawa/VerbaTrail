@@ -771,8 +771,21 @@ def test_real_database_dependency_path_without_overrides_and_engine_reuse(
             resp1 = client.get("/api/v1/topics")
             assert resp1.status_code == 200
             topics = resp1.json()
-            assert len(topics) == 13  # Adds two Matching Headings topics to the existing eleven.
-            assert {"ielts-mh-academic", "ielts-mh-general-training"} <= {topic["id"] for topic in topics}
+            assert sorted(topic["id"] for topic in topics) == sorted([
+                "topic_py_cond_branch", "topic_py_range_func", "topic_py_var_assign",
+                "topic_py_for_loop", "topic_py_list_index",
+                "ielts-academic-reading", "ielts-general-reading",
+                "ielts-acad-reading-english", "ielts-gt-reading-english",
+                "ielts-mh-academic", "ielts-mh-general-training",
+                "ielts-tfng-acad-reading-english", "ielts-tfng-gt-reading-english",
+                "ielts-reading-practice-ancient-cities-water-v1",
+                "ielts-reading-practice-hidden-lives-of-forests-v1",
+                "ielts-reading-practice-ocean-exploration-v1",
+                "ielts-reading-practice-ocean-exploration-v2",
+                "ielts-reading-practice-renewable-energy-storage-v1",
+                "ielts-reading-practice-the-science-of-memory-v1",
+                "ielts-reading-practice-urban-green-spaces-v1",
+            ])
 
             # Verify Engine was cached once and is reused across subsequent requests
             assert len(_ENGINE_CACHE) == 1

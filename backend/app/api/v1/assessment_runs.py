@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -36,6 +36,13 @@ class TaskView(BaseModel):
     evidence_source: str | None
     evidence_reference: str | None
     content_title: str | None = None
+
+    @model_serializer(mode="wrap")
+    def omit_unassigned_content_title(self, serialize):
+        result = serialize(self)
+        if self.content_title is None:
+            result.pop("content_title", None)
+        return result
 
 
 class RunView(BaseModel):
