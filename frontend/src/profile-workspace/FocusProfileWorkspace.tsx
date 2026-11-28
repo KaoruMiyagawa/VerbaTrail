@@ -105,7 +105,7 @@ export const FocusProfileWorkspace: React.FC<{
       </header>
       {revalidationNotice && <div className="focus-notice neutral" role="status">{revalidationNotice}</div>}
 
-      <LearnerOverview />
+      <LearnerOverview learnerId={LEARNER_ID} />
 
       <section className="focus-page-section" aria-labelledby="knowledge-record-title">
         <div className="focus-review-section-heading"><div><h2 id="knowledge-record-title">知识点进展</h2><p>状态、保持记录和复习安排来自服务端。</p></div></div>

@@ -2,13 +2,18 @@
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db
 from app.application.evidence_validity import evidence_status
+from app.application.learning_memory import (
+    CrossSkillHypothesis, ErrorMemory, MemoryBuilder, attach_validity_history, cross_skill_hypotheses,
+)
+from app.application.reading_listening_memory import listening_memory, reading_memory
+from app.application.writing_memory import writing_memory
 from app.content.speaking_initial_assessment import RECORDING_SOURCE, TASK_VERSION
 from app.content.writing_initial_assessment import SUBMISSION_SOURCE as WRITING_SUBMISSION_SOURCE
 from app.persistence.models import (AssessmentRun, AssessmentTask, Attempt, ExamPreparationProfile,
@@ -56,6 +61,8 @@ class LearnerModel(BaseModel):
     language_code: Literal['en'] = 'en'
     skills: list[Skill]
     learning_goal: dict[str, Any] | None
+    error_memory: list[ErrorMemory]
+    cross_skill_hypotheses: list[CrossSkillHypothesis]
 
 
 LIMITS = {
@@ -68,8 +75,9 @@ LIMITS = {
 
 
 @router.get('/learner-model', response_model=LearnerModel)
-def learner_model(learner_id: str = Query(default='default_learner', min_length=1, max_length=64),
+def learner_model(response: Response, learner_id: str = Query(default='default_learner', min_length=1, max_length=64),
                   db: Session = Depends(get_db)) -> LearnerModel:
+    response.headers['Cache-Control'] = 'no-store'
     sessions = db.execute(select(LearningSession, KnowledgeTopic).join(KnowledgeTopic).where(
         LearningSession.learner_id == learner_id)).all()
     by_skill: dict[str, list[LearningSession]] = {k: [] for k in LIMITS}
@@ -79,6 +87,7 @@ def learner_model(learner_id: str = Query(default='default_learner', min_length=
         if skill:
             by_skill[skill].append(session)
     result = []
+    memory = MemoryBuilder()
     for skill in ('listening', 'speaking', 'reading', 'writing'):
         records: list[Evidence] = []
         ids = [s.id for s in by_skill[skill]]
@@ -86,6 +95,10 @@ def learner_model(learner_id: str = Query(default='default_learner', min_length=
             records.append(Evidence(learner_id=learner_id, skill_id=skill, limitations=LIMITS[skill], **kwargs))
         if ids and skill in ('reading', 'listening'):
             attempts = db.scalars(select(Attempt).where(Attempt.session_id.in_(ids)).order_by(Attempt.submitted_at)).all()
+            if skill == 'reading':
+                reading_memory(db, memory, learner_id, attempts)
+            else:
+                listening_memory(db, memory, attempts)
             reviews = db.scalars(select(ReviewItem).where(ReviewItem.learner_id == learner_id, ReviewItem.attempt_id.in_([a.id for a in attempts]))).all() if attempts else []
             review_by_attempt = {r.attempt_id: r for r in reviews}
             for a in attempts:
@@ -177,8 +190,11 @@ def learner_model(learner_id: str = Query(default='default_learner', min_length=
             if any(e.evidence_type == level and e.assessment_status == 'observed' for e in records): levels.append(level)
         result.append(Skill(skill_id=skill, assessment_status='observed' if any(e.assessment_status == 'observed' for e in records) else 'not_assessed', has_learning_record=bool(ids or records), evidence_levels=levels, evidence=records, limitations=LIMITS[skill]))
     goal = db.get(ExamPreparationProfile, learner_id)
+    writing_memory(db, memory, learner_id)
+    history = memory.build()
+    attach_validity_history(db, history)
     return LearnerModel(learner_id=learner_id, skills=result, learning_goal={
         'exam_variant': goal.exam_variant, 'goal_type': goal.goal_type,
         'target_overall_band': goal.target_overall_band, 'target_skill_bands': goal.target_skill_bands,
         'target_outcome': goal.target_outcome, 'exam_date': goal.exam_date.isoformat() if goal.exam_date else None,
-    } if goal else None)
+    } if goal else None, error_memory=history, cross_skill_hypotheses=cross_skill_hypotheses(history))

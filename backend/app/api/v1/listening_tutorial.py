@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db
 from app.api.v1.listening import CONTENT_VERSION, _get_session, question_items, submitted_answer
 from app.application.listening_scoring import FILL_TYPES, check_answer, display_answer, teaching_route
+from app.application.reading_listening_memory import LISTENING_ANSWERED
 from app.content.listening_l2 import L2_TRANSFERS, L2_TRANSFER_ITEMS
 from app.content import listening_tutorial as content
-from app.persistence.models import Attempt, LearningSession, ListeningTutorial
+from app.persistence.models import Attempt, DecisionEvent, LearningSession, ListeningTutorial
 
 router = APIRouter(prefix="/listening/sessions/{session_id}/tutorial/{question_id}", tags=["listening"])
 LEARNER = Query(default="default_learner", min_length=1, max_length=64)
@@ -140,6 +141,7 @@ class Tutorial:
         if record is None:
             raise HTTPException(409, "请先打开这道错题的专项教学。")
         selection = payload.selection
+        first_answer = getattr(record, f"{payload.stage}_answer") is None
         if payload.stage == "probe":
             if selection not in (*self.candidates, "unsure"):
                 raise HTTPException(422, "请选择本题追问中提供的一项。")
@@ -161,6 +163,14 @@ class Tutorial:
                 setattr(record, f"{payload.stage}_answer", selection)
                 if payload.stage == "practice":
                     self._assign_transfer(record)
+        if first_answer:
+            self.db.add(DecisionEvent(
+                session_id=self.source.session_id, event_type=LISTENING_ANSWERED,
+                action=LISTENING_ANSWERED, to_state=payload.stage,
+                reason="Record the first saved answer to this Listening tutoring stage.",
+                payload_json={"source_attempt_id": self.source.id, "stage": payload.stage},
+                idempotency_key=f"listening-tutor:{self.source.id}:{payload.stage}",
+            ))
         self.db.flush()
         return self.view()
 
