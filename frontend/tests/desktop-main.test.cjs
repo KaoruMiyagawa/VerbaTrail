@@ -39,6 +39,7 @@ function launch({ profile, port, linkedFile, failStartup = false, filesystem, da
     async loadURL(url) { log.url = url; }
   }
   const mocked = {
+    './speaking.cjs': { installSpeakingHandlers() {} },
     electron: { app, BrowserWindow: Window,
       dialog: { showMessageBoxSync: () => promptChoice, showErrorBox: (_title, message) => log.errors.push(message) },
       screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1000, height: 800 } }) } },
