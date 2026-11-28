@@ -1,12 +1,47 @@
 """API router for spaced review tasks."""
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.dependencies import get_learning_service
 from app.api.v1.schemas import CompleteReviewRequest, ReviewItemResponse
 from app.application.learning_service import LearningAppService
+from app.application.cross_skill_review import CrossSkillReview, ReviewAnswer, SpeakingSignal
 
 router = APIRouter(tags=["reviews"])
+
+
+class PlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    speaking: list[SpeakingSignal] = Field(default_factory=list, max_length=500)
+
+
+@router.post("/reviews/plan", response_model=list[ReviewItemResponse])
+def plan_reviews(
+    payload: PlanRequest,
+    learner_id: str = Query(default="default_learner", min_length=1, max_length=64),
+    service: LearningAppService = Depends(get_learning_service),
+) -> list[ReviewItemResponse]:
+    CrossSkillReview(service).plan(learner_id, payload.speaking)
+    return service.list_reviews(learner_id)
+
+
+@router.post("/reviews/{review_id}/answer", response_model=ReviewItemResponse)
+def answer_independent_review(
+    review_id: str, payload: ReviewAnswer,
+    learner_id: str = Query(default="default_learner", min_length=1, max_length=64),
+    service: LearningAppService = Depends(get_learning_service),
+) -> ReviewItemResponse:
+    return CrossSkillReview(service).submit(review_id, learner_id, payload)
+
+
+@router.post("/reviews/{review_id}/practice", response_model=ReviewItemResponse)
+def practice_after_review(
+    review_id: str, payload: ReviewAnswer,
+    learner_id: str = Query(default="default_learner", min_length=1, max_length=64),
+    service: LearningAppService = Depends(get_learning_service),
+) -> ReviewItemResponse:
+    return CrossSkillReview(service).practice(review_id, learner_id, payload)
 
 
 @router.get(

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db
 from app.application.evidence_validity import evidence_status
+from app.application.cross_skill_review import review_memory
 from app.application.learning_memory import (
     CrossSkillHypothesis, ErrorMemory, MemoryBuilder, attach_validity_history, cross_skill_hypotheses,
 )
@@ -191,6 +192,7 @@ def learner_model(response: Response, learner_id: str = Query(default='default_l
         result.append(Skill(skill_id=skill, assessment_status='observed' if any(e.assessment_status == 'observed' for e in records) else 'not_assessed', has_learning_record=bool(ids or records), evidence_levels=levels, evidence=records, limitations=LIMITS[skill]))
     goal = db.get(ExamPreparationProfile, learner_id)
     writing_memory(db, memory, learner_id)
+    review_memory(db, memory, learner_id)
     history = memory.build()
     attach_validity_history(db, history)
     return LearnerModel(learner_id=learner_id, skills=result, learning_goal={

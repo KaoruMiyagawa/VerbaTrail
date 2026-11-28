@@ -13,9 +13,11 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db
 from app.api.v1.listening import CONTENT_VERSION, _get_session, question_items, submitted_answer
 from app.application.listening_scoring import FILL_TYPES, check_answer, display_answer, teaching_route
+from app.application.cross_skill_review import exposed_review_keys, lock_review_writes
 from app.application.reading_listening_memory import LISTENING_ANSWERED
 from app.content.listening_l2 import L2_TRANSFERS, L2_TRANSFER_ITEMS
 from app.content import listening_tutorial as content
+from app.content.review_materials import listening_material_key
 from app.persistence.models import Attempt, DecisionEvent, LearningSession, ListeningTutorial
 
 router = APIRouter(prefix="/listening/sessions/{session_id}/tutorial/{question_id}", tags=["listening"])
@@ -34,8 +36,8 @@ class Tutorial:
         self.db = db
         self.learner = learner
         sqlite = db.get_bind().dialect.name == "sqlite"
-        if write and sqlite:
-            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        if write:
+            lock_review_writes(db, learner)
         _, self.lesson = _get_session(db, session_id, learner)
         self.legacy = self.lesson["content_version"] == CONTENT_VERSION
         questions = {qid: (number, item) for qid, number, item in question_items(self.lesson)}
@@ -120,7 +122,10 @@ class Tutorial:
         pool = content.TRANSFERS[skill]
         if not self.legacy:
             pool = L2_TRANSFERS[skill] + pool
+        seen_reviews = exposed_review_keys(self.db, self.learner, "listening")
         for item in pool:
+            if listening_material_key(item.id) in seen_reviews:
+                continue
             key = sha256(json.dumps([self.learner, content.VERSION, item.id]).encode()).hexdigest()
             exposed = select(ListeningTutorial.source_attempt_id).where(ListeningTutorial.transfer_exposure_key == key)
             if self.db.scalar(exposed):

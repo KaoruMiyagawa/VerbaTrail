@@ -404,6 +404,29 @@ export interface ReviewItem {
   knowledge_state_id?: string | null;
   evidence_validity_status?: EvidenceValidityStatus;
   evidence_validity_reason?: string | null;
+  skill?: string | null;
+  competency_label?: string | null;
+  review_state?: 'not_due' | 'waiting' | 'passed_delayed' | 'failed' | 'insufficient_evidence' | 'material_unavailable' | null;
+  independent_task?: IndependentReviewTask | null;
+  training_evidence?: { kind: string; id: string }[];
+  next_review_at?: string | null;
+  local_recording_id?: string | null;
+  remediation_task?: IndependentReviewTask | null;
+  remediation_feedback?: string | null;
+}
+
+export interface IndependentReviewTask {
+  id: string;
+  version: string;
+  prompt: string;
+  passage?: string;
+  options?: string[];
+  audio_url?: string;
+  start_seconds?: number;
+  end_seconds?: number;
+  instruction?: string;
+  cues?: string[];
+  part?: number;
 }
 
 export interface CompleteReviewRequest {

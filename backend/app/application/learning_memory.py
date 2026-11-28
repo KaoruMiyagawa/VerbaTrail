@@ -173,6 +173,8 @@ class MemoryBuilder:
                     if event.effect == "transfer_failed" or event.occasion_id == transfer_occasion:
                         improvement = None
                         retention = "unverified"
+                        if event.effect == "review_failed":
+                            supported.setdefault(event.occasion_id, False)
                 elif (event.effect == "review_passed" and event.method == "objective_answer"
                       and improvement == "transfer_verified" and event.occasion_id == transfer_occasion):
                     retention = "delayed_review_supported"

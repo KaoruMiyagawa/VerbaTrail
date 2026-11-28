@@ -144,11 +144,9 @@ def get_article(article_id: str, learner_id: Learner = "default_learner",
 
 def _tutorial(db: Session, article_id: str, item_id: str, learner_id: str, *, write: bool = False):
     if write:
-        # Serialize case creation, turn submissions and fresh material assignment for this learner.
-        if db.get_bind().dialect.name == "sqlite":
-            db.execute(text("BEGIN IMMEDIATE"))
-        else:
-            db.get(ExamPreparationProfile, learner_id, with_for_update=True)
+        from app.application.cross_skill_review import lock_review_writes
+
+        lock_review_writes(db, learner_id)
     article = _get_article(db, article_id, learner_id)
     result = _result(db, learner_id, article)
     row = next((row for row in result["items"] if row["item_id"] == item_id), None) if result else None

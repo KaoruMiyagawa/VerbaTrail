@@ -76,9 +76,9 @@ class Settings(BaseSettings):
         validation_alias="DIAGNOSTIC_SESSION_TOKEN_BUDGET",
     )
 
-    # JSON array in the environment, e.g. REVIEW_INTERVALS_DAYS='[1,3,7,14,30]'.
+    # JSON array in the environment, e.g. REVIEW_INTERVALS_DAYS='[1,3,7,14]'.
     review_intervals_days: tuple[int, ...] = Field(
-        default=(1, 3, 7, 14, 30), validation_alias="REVIEW_INTERVALS_DAYS"
+        default=(1, 3, 7, 14), validation_alias="REVIEW_INTERVALS_DAYS"
     )
 
     @property

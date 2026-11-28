@@ -156,7 +156,7 @@ def test_migration_is_additive_and_matches_orm(test_settings, client):
     url = test_settings.database_url
     old, new = "0017_writing_evaluation", "0018_listening_tutorial"
     scripts = ScriptDirectory.from_config(get_alembic_config(url))
-    assert scripts.get_heads() == [new]
+    assert scripts.get_revision(scripts.get_current_head()).down_revision == new
     assert scripts.get_revision(new).down_revision == old
     engine = create_db_engine(test_settings)
     try:
@@ -167,7 +167,7 @@ def test_migration_is_additive_and_matches_orm(test_settings, client):
             inspector = inspect(db)
             tables = set(inspector.get_table_names())
             prior = {name: inspector.get_columns(name) for name in tables}
-        upgrade_database(database_url=url, engine=engine)
+        upgrade_database(database_url=url, engine=engine, revision=new)
         with engine.connect() as db:
             inspector = inspect(db)
             assert MigrationContext.configure(db).get_current_revision() == new

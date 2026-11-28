@@ -1000,6 +1000,28 @@ class ReviewItem(Base):
     trigger_attempt: Mapped["Attempt | None"] = relationship(foreign_keys=[trigger_attempt_id])
 
 
+class SkillReview(Base):
+    """Pinned cross-skill material and lineage for a ReviewItem."""
+
+    __tablename__ = "skill_reviews"
+    __table_args__ = (UniqueConstraint("learner_id", "material_key", name="uq_skill_review_exposure"),)
+
+    review_id: Mapped[str] = mapped_column(ForeignKey("review_items.id", ondelete="CASCADE"), primary_key=True)
+    learner_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    skill: Mapped[str] = mapped_column(String(16), nullable=False)
+    competency: Mapped[str] = mapped_column(String(128), nullable=False)
+    cause: Mapped[str] = mapped_column(String(256), nullable=False)
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    occasion_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    origin_refs: Mapped[list[dict[str, str]]] = mapped_column(JSON, nullable=False)
+    previous_review_id: Mapped[str | None] = mapped_column(ForeignKey("review_items.id", ondelete="RESTRICT"))
+    material_key: Mapped[str | None] = mapped_column(String(128))
+    material: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    response: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    remediation_answer: Mapped[str | None] = mapped_column(Text)
+    remediation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class ModelCall(Base):
     """Append-only redacted audit record of an AI model invocation (ARCHITECTURE.md Section 4 & 7).
 

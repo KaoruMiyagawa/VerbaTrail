@@ -1,5 +1,5 @@
 import type { SpeakingMetadata } from '../api/speaking';
-import type { TutorRecord } from './speakingTutorModel';
+import type { TrainingTake, TutorRecord } from './speakingTutorModel';
 import { promptKey, recordingPromptKey, type SpeakingRun } from './speakingPractice';
 
 export interface LocalRecording {
@@ -12,10 +12,11 @@ const DATABASE = 'verbatrail-speaking-v1';
 const STORE = 'recordings';
 const TUTOR = 'tutorials';
 const RUNS = 'practice-runs';
+const REVIEWS = 'review-recordings';
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 3);
+    const request = indexedDB.open(DATABASE, 4);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) {
         request.result.createObjectStore(STORE, { keyPath: 'metadata.recording_id' });
@@ -26,6 +27,9 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!request.result.objectStoreNames.contains(RUNS)) {
         request.result.createObjectStore(RUNS, { keyPath: 'id' }).createIndex('learner', 'learnerId');
+      }
+      if (!request.result.objectStoreNames.contains(REVIEWS)) {
+        request.result.createObjectStore(REVIEWS, { keyPath: ['learnerId', 'reviewId'] });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -107,6 +111,12 @@ export async function deleteRecording(id: string) {
 export const listSpeakingTutorials = async (learner: string) =>
   (await transaction<TutorRecord[]>('readonly', store => store.getAll(), TUTOR))
     .filter(item => item.learnerId === learner);
+
+type ReviewRecording = { learnerId: string; reviewId: string; take: TrainingTake };
+export const getReviewRecording = (learnerId: string, reviewId: string) =>
+  transaction<ReviewRecording | undefined>('readonly', store => store.get([learnerId, reviewId]), REVIEWS);
+export const saveReviewRecording = (record: ReviewRecording) =>
+  transaction<IDBValidKey>('readwrite', store => store.put(record), REVIEWS);
 export async function saveSpeakingTutorial(record: TutorRecord) {
   const db = await openDatabase();
   try {

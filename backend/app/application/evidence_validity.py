@@ -26,6 +26,7 @@ from app.persistence.models import (
     DecisionEvent,
     EvidenceLink,
     EvidenceValidityEvent,
+    SkillReview,
     KnowledgeState,
     LearningSession,
     Question,
@@ -141,6 +142,15 @@ def evidence_status(session: Session, target_type: str, target_id: str) -> str:
             for kind, ref in (("reading_group_version", refs[0]), ("attempt", refs[1]), ("attempt", refs[2])):
                 if ref and evidence_status(session, kind, ref) != EvidenceValidityStatus.ELIGIBLE.value:
                     return evidence_status(session, kind, ref)
+        details = session.get(SkillReview, target_id)
+        if details:
+            states = [direct_status]
+            states.extend(evidence_status(session, ref["kind"], ref["id"]) for ref in details.origin_refs)
+            if details.previous_review_id:
+                states.append(evidence_status(session, "review_item", details.previous_review_id))
+            if details.material_key:
+                states.append(evidence_status(session, "review_material", details.material_key))
+            return next((status for status in ("invalidated", "review_required") if status in states), "eligible")
         return direct_status or EvidenceValidityStatus.ELIGIBLE.value
     return direct_status or EvidenceValidityStatus.ELIGIBLE.value
 

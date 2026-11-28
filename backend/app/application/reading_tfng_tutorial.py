@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.application.exceptions import ApplicationError
+from app.application.cross_skill_review import exposed_review_keys
 from app.content.reading_tfng_tutorial import BOUNDARY, FOLLOWUP, INFERENCE, PRACTICE, TRANSFERS, VERSION, TutorialQuestion
 from app.content import reading_tfng_tutorial_v2 as expanded
 from app.domain.enums import DiagnosticCaseStatus as Status, EvidenceRelation, EvidenceSourceType, HypothesisStatus
@@ -228,7 +229,9 @@ class ReadingTfngTutorial:
         if self.version != VERSION:
             target = next(skill for skill, question in expanded.PRACTICE.items() if question.id == practice.id)
             candidates = tuple(question for skills, question in expanded.TRANSFER_CATALOG if target in skills)
-        fresh = [q for q in candidates if _material_key(q.material) not in seen]
+        review_keys = exposed_review_keys(self.db, self.learner_id, "reading")
+        fresh = [q for q in candidates if _material_key(q.material) not in seen
+                 and "reading:" + _material_key(q.material) not in review_keys]
         if not fresh:
             self._transition(case, Status.NEEDS_EVIDENCE, "reading_tutorial_no_transfer", "本轮没有未接触的迁移材料。")
             return

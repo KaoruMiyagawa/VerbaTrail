@@ -471,6 +471,15 @@ class ReviewItemResponse(BaseModel):
     message: str | None = None
     is_due: bool = False
     evidence_validity_status: EvidenceValidityStatus = EvidenceValidityStatus.ELIGIBLE
+    skill: str | None = None
+    competency_label: str | None = None
+    review_state: str | None = None
+    independent_task: dict[str, Any] | None = None
+    training_evidence: list[dict[str, str]] = Field(default_factory=list)
+    next_review_at: datetime | None = None
+    local_recording_id: str | None = None
+    remediation_task: dict[str, Any] | None = None
+    remediation_feedback: str | None = None
     evidence_validity_reason: str | None = None
 
 

@@ -1,5 +1,28 @@
 import { apiRequest } from './client.ts';
 import type { CompleteReviewRequest, ReviewItem } from './types.ts';
+import type { SpeakingSkill } from '../learn/speakingTutorModel.ts';
+
+export type LocalTransferSignal = {
+  recording_id: string; transfer_id: string; transfer_prompt_id: string; target: SpeakingSkill;
+};
+
+export function planReviews(learner: string, speaking: LocalTransferSignal[], signal?: AbortSignal): Promise<ReviewItem[]> {
+  return apiRequest(`/api/v1/reviews/plan?learner_id=${encodeURIComponent(learner)}`, {
+    method: 'POST', body: JSON.stringify({ speaking }), signal,
+  });
+}
+
+export function submitIndependentReview(reviewId: string, learner: string, response: { answer: string } | { recording_id: string }): Promise<ReviewItem> {
+  return apiRequest(`/api/v1/reviews/${encodeURIComponent(reviewId)}/answer?learner_id=${encodeURIComponent(learner)}`, {
+    method: 'POST', body: JSON.stringify(response),
+  });
+}
+
+export function submitReviewPractice(reviewId: string, learner: string, answer: string): Promise<ReviewItem> {
+  return apiRequest(`/api/v1/reviews/${encodeURIComponent(reviewId)}/practice?learner_id=${encodeURIComponent(learner)}`, {
+    method: 'POST', body: JSON.stringify({ answer }),
+  });
+}
 
 export interface ListReviewsQuery {
   learner_id?: string;

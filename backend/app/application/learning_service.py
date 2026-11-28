@@ -31,6 +31,7 @@ from app.api.v1.schemas import (
     UnresolvedErrorReasonResponse,
 )
 from app.config import Settings
+from app.application.cross_skill_review import CrossSkillReview, lock_review_writes
 from app.decision.matching_headings import MatchingHeadingsRules, published_rules, supported_protocol
 from app.application.exceptions import (
     ApplicationError,
@@ -806,6 +807,12 @@ class LearningAppService:
 
         if (submitted_answer is None) == (structured_answer is None):
             raise DomainRuleViolationError("Provide exactly one of submitted_answer and structured_answer.")
+        question = self.repo.get_question_by_id(question_id)
+        if question and question.question_role == QuestionRole.REVIEW.value:
+            # Read the completed review or perform the whole evaluation under the
+            # same write lock used by cross-skill review submissions.
+            lock_review_writes(self.db, sess.learner_id)
+            self.db.refresh(sess)
         if structured_answer is not None:
             return self._submit_reading_group(sess, question_id, group_version_id, structured_answer, idempotency_key or None)
         if sess.current_group_version_id or group_version_id:
@@ -813,7 +820,6 @@ class LearningAppService:
                 raise DomainRuleViolationError("The submitted reading group version does not match the assigned version.")
             raise DomainRuleViolationError("Matching Headings requires structured_answer.")
 
-        question = self.repo.get_question_by_id(question_id)
         if question is None:
             raise EntityNotFoundError("Question", question_id)
 
@@ -1889,7 +1895,7 @@ class LearningAppService:
             if pending:
                 unavailable = True
                 message = validity_reason or "此复习任务的来源证据需要复核；不会继续创建保持验证。"
-        return ReviewItemResponse(
+        ordinary = ReviewItemResponse(
             id=item.id, topic_id=item.topic_id, topic_title=item.topic.title,
             session_id=item.session_id, learner_id=item.learner_id,
             trigger_reason=item.trigger_reason, scheduled_for=self._as_utc(item.scheduled_for),
@@ -1914,7 +1920,9 @@ class LearningAppService:
             knowledge_state_id=item.knowledge_state_id,
             evidence_validity_status=validity,
             evidence_validity_reason=validity_reason,
+            skill={"ielts_academic": "reading", "ielts_general_training": "reading"}.get(item.topic.domain_code),
         )
+        return CrossSkillReview(self).view(item, ordinary)
 
     def list_reviews(
         self,
@@ -1931,6 +1939,10 @@ class LearningAppService:
         return self._review_item_response(item)
 
     def start_review(self, review_id: str, learner_id: str) -> ReviewItemResponse:
+        from app.persistence.models import SkillReview
+
+        if self.db.get(SkillReview, review_id):
+            return CrossSkillReview(self).start(review_id, learner_id)
         item = self.repo.get_review_item(review_id)
         if item is None or item.learner_id != learner_id:
             raise EntityNotFoundError("ReviewItem", review_id)

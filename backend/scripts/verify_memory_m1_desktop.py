@@ -64,7 +64,7 @@ def seed_local_speaking(page, api):
     # Checked-text fixtures exercise local aggregation. They do not represent a speech-engine test.
     page.evaluate("""async ({ rows, marker }) => {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open('verbatrail-speaking-v1', 3);
+        const request = indexedDB.open('verbatrail-speaking-v1');
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
