@@ -42,7 +42,7 @@ FREE_PRACTICE = "Free practice has a separate draft and a separate submission hi
 
 
 @contextmanager
-def open_desktop(playwright, executable, profile, port, *, inspector_port=None):
+def open_desktop(playwright, executable, profile, port, *, inspector_port=None, electron_args=()):
     debug_port = local_port()
     while debug_port in {port, inspector_port}:
         debug_port = local_port()
@@ -57,7 +57,7 @@ def open_desktop(playwright, executable, profile, port, *, inspector_port=None):
     if inspector_port is not None:
         command.append(f"--inspect=127.0.0.1:{inspector_port}")
     command.extend([str(FRONTEND), f"--remote-debugging-port={debug_port}",
-                    "--remote-debugging-address=127.0.0.1"])
+                    "--remote-debugging-address=127.0.0.1", *electron_args])
     logfile = profile.parent / f"electron-{debug_port}.log"
     with local_process(command, cwd=FRONTEND, env=env, logfile=logfile) as process, \
             httpx.Client(base_url=ui, trust_env=False) as api, \

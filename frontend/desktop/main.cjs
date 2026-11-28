@@ -4,6 +4,7 @@ const { isAbsolute, join, normalize, relative, sep } = require('node:path');
 const { createInterface } = require('node:readline');
 const { app, BrowserWindow, dialog, screen, shell } = require('electron');
 const { ensureDesktopBuild, output: build } = require('./build.cjs');
+const { installSpeakingHandlers } = require('./speaking.cjs');
 
 const NAME = 'VerbaTrail';
 const APP_ID = 'VerbaTrail.Desktop';
@@ -67,6 +68,7 @@ const origin = `http://127.0.0.1:${config.port}`;
 let backend;
 let window;
 let quitting = false;
+installSpeakingHandlers(() => window, origin, project);
 
 function createShortcut() {
   const path = join(app.getPath('desktop'), `${NAME}.lnk`);
@@ -158,7 +160,7 @@ async function openWindow() {
     minWidth: Math.min(640, width),
     minHeight: Math.min(480, height),
     show: false,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(__dirname, 'preload.cjs') },
   });
   window.setMenu(null);
   window.setAppDetails({

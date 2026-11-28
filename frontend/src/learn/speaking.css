@@ -6,3 +6,26 @@
 .speaking-card audio { width: min(100%, 32rem); }
 .speaking-check { display: flex; align-items: center; min-height: 44px; gap: 8px; }
 .speaking-recording { border-top: 1px solid var(--focus-line); padding-top: 14px; min-width: 0; overflow-wrap: anywhere; }
+.speaking-page, .speaking-tutor { display: grid; gap: 16px; }
+.speaking-tutor-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.speaking-tutor-header h2, .speaking-observation h4 { margin-block: 0; }
+.speaking-transcript, .speaking-segments, .speaking-comparison { display: grid; gap: 12px; min-width: 0; }
+.speaking-segments { margin: 10px 0; padding-inline-start: 18px; }
+.speaking-transcript label, .speaking-card label:has(textarea) { display: grid; gap: 6px; }
+.speaking-card textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--focus-line);
+  border-radius: 8px;
+  color: var(--focus-ink);
+  background: var(--focus-surface);
+  font: inherit;
+  resize: vertical;
+}
+.speaking-transcript > button, .speaking-card > button { justify-self: start; }
+.speaking-quote { margin: 8px 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--focus-line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.speaking-observation { padding-block: 10px; border-top: 1px solid var(--focus-line); }
+.speaking-probe { border: 1px solid var(--focus-line); border-radius: 8px; margin: 0; min-width: 0; }
+.speaking-segments [data-confidence="low"], .speaking-segments [data-confidence="unrecognized"] { font-weight: 700; }
+.speaking-comparison-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 12px; }
+.speaking-comparison-grid article { border: 1px solid var(--focus-line); border-radius: 8px; padding: 12px; min-width: 0; }
