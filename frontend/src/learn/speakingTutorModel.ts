@@ -1,3 +1,5 @@
+import type { CuePoint, DiscussionFocus, PromptKind, SpeakingPart, SpeakingTopic } from '../api/speaking';
+
 export const SPEAKING_TUTOR_VERSION = 'speaking-tutor-s1-v1';
 
 export type AudioRange = { start: number; end: number };
@@ -35,8 +37,10 @@ export type TranscriptRecord = { original?: SpeechTranscript; review?: SpeechRev
 export type SpeakingTake = { id: string; blob: Blob; seconds: number; recordedAt: string };
 export type TrainingTake = SpeakingTake & { transcript: TranscriptRecord };
 export type SpeakingSkill = 'direct' | 'detail' | 'organization' | 'language' | 'delivery';
-type PromptKind = 'enjoy' | 'place' | 'intention' | 'choice';
-export type TutorPrompt = { id: string; text: string; kind: PromptKind };
+export type TutorPrompt = {
+  id: string; text: string; kind: PromptKind; part?: SpeakingPart; topic?: SpeakingTopic;
+  cues?: CuePoint[]; discussionFocus?: DiscussionFocus;
+};
 export type TutorRecord = {
   version: typeof SPEAKING_TUTOR_VERSION;
   revision: number;
@@ -49,7 +53,7 @@ export type TutorRecord = {
   probe?: { skill: SpeakingSkill; answer: 'expression' | 'recognition' | 'unsure' };
   plan?: string;
   rehearsal?: TrainingTake;
-  transfer?: { prompt: TutorPrompt; take?: TrainingTake };
+  transfer?: { prompt: TutorPrompt; prepEndsAt?: number; take?: TrainingTake };
 };
 
 export const INITIAL_KIND: Record<string, PromptKind> = {
@@ -99,14 +103,101 @@ const leadSignals: Record<PromptKind, RegExp> = {
   place: /\b(i (?:usually |often )?study (?:in|at|on)|i prefer|my (?:favorite|favourite)|at home|in the library)\b/i,
   intention: /\b(i (?:would like|want|hope|plan)|i['’]d (?:like|love))\b/i,
   choice: /\b(i (?:would|prefer|choose|think|want)|i['’]d|my choice)\b/i,
+  routine: /\b(i (?:usually|often|normally|always|tend to|keep|set|start|go|make|use)|my usual)\b/i,
+  long_turn: /\b(i (?:would like to talk about|want to describe|learned|remember|chose|made|used)|i['’]d like to|the (?:time|place|person|skill)|one (?:time|thing))\b/i,
+  discussion: /\b(i (?:think|would|believe)|it depends|one (?:reason|way)|a (?:benefit|drawback)|the (?:main|most))\b/i,
 };
 const specific = /\b(for example|for instance|last (?:week|month|year|night)|every (?:morning|evening)|\d+)\b/i;
 const reason = /\b(because|since|so that|that helps|the reason)\b/i;
 const connectors = /\b(first|then|finally|however|but|as a result|because|so that|for example|for instance)\b/i;
+const sequence = /\b(first|to begin with|at the beginning|then|later|afterwards|eventually|finally|in the end|looking back)\b/i;
+const analysisSignals: Record<DiscussionFocus, RegExp> = {
+  compare: /\b(whereas|while|on the other hand|however|by contrast|compared (?:with|to)|unlike)\b/i,
+  cause: /\b(because|since|this leads to|as a result|therefore|can cause|one reason)\b/i,
+  proposal: /\b(should|could|would help|one option|another option|if|provided that|a drawback)\b/i,
+};
+const analysisLabels = { compare: '对比或取舍', cause: '原因或后果', proposal: '方案或适用条件' };
 const languagePattern = /\b(i am agree|people is|he go|she go|i can to|more better|many informations|some stuff|things and things)\b/i;
 const repeatPattern = /\b([a-z]+)(?:\s+|[,—-]\s*)\1\b/i;
 const words = (line: string) => line.match(/[a-z]+(?:['’][a-z]+)?|\d+/gi) ?? [];
 const excerpt = (value: string) => value.length > 180 ? value.slice(0, 177) + '…' : value;
+
+export function skillForPrompt(prompt: TutorPrompt, skill: SpeakingSkill) {
+  const base = SPEAKING_SKILLS[skill];
+  if (prompt.part === 2) {
+    if (skill === 'detail') return {
+      name: '主题卡提示点', probe: '回听主题卡对应片段。这个提示点是口述时没有展开，还是识别漏掉了原话？',
+      training: '为每条主题卡提示写一个关键词和一条具体事实。用自己的话把这些提示连成一次长回答。',
+    };
+    if (skill === 'organization') return {
+      name: '长回答的组织', probe: '回听从背景到主要经历的过渡。你当时交代了事件顺序或把经历和结尾连接起来了吗？',
+      training: '用「背景 → 经过 → 结果与感受」给长回答分段。为每一段准备一个转接句，然后按顺序重新口述。',
+    };
+    if (skill === 'direct') return {
+      name: '交代主题', probe: '回听开头。听者当时能确定你要讲哪一次经历吗？识别结果有没有漏掉对象或背景？',
+      training: '用两句话介绍所讲的对象和相关背景，然后用主题卡提示展开经历。',
+    };
+  }
+  if (prompt.part === 3) {
+    const aim = analysisLabels[prompt.discussionFocus ?? 'cause'];
+    if (skill === 'detail' || skill === 'organization') return {
+      name: skill === 'detail' ? '论证和影响' : '讨论结构',
+      probe: '回听你的分析。你当时说出了' + aim + '并说明它如何支持观点吗？转写有没有漏掉关键关系？',
+      training: '先给出立场，用一个理由支持它，再解释' + aim + '。最后说明在什么情况下你的判断会改变。',
+    };
+    if (skill === 'direct') return {
+      name: '讨论立场', probe: '回听第一段。你明确回应了题目讨论的对象和范围吗？立场句有没有被漏转写？',
+      training: '用一句话回应讨论范围，明确表态或提出适用条件，再用理由展开。',
+    };
+  }
+  return base;
+}
+
+function wholePhrase(text: string, phrase: string) {
+  const normalized = words(text).map(word => word.toLowerCase().replace(/’/g, "'")).join(' ');
+  return (' ' + normalized + ' ').includes(' ' + phrase + ' ');
+}
+
+function partEvidence(prompt: TutorPrompt, lines: string[], observations: Observation[]): Observation[] {
+  const [opening, detail, organization, ...shared] = observations;
+  if (prompt.part === 2) {
+    const cues = prompt.cues ?? [];
+    const hints = cues.flatMap(cue => {
+      const line = lines.find(sentence => cue.signals.some(signal => wholePhrase(sentence, signal)));
+      return line ? [{ cue: cue.text, line }] : [];
+    });
+    const transitions = lines.filter(line => sequence.test(line));
+    return [opening, {
+      ...detail, status: !lines.length || !cues.length ? 'insufficient' : hints.length === cues.length ? 'observed' : 'candidate',
+      detail: '定位到 ' + hints.length + '/' + cues.length + ' 个提示点的相关词组。回听核对各点是否有实际展开。',
+      quote: hints.length ? hints.map(item => item.cue + ' — ' + excerpt(item.line)).join('\n') : detail.quote,
+    }, {
+      ...organization, status: transitions.length >= 2 ? 'observed' : lines.length >= 2 ? 'candidate' : 'insufficient',
+      detail: transitions.length >= 2 ? '定位到多处时序提示，可复核背景、经过与结果的衔接。'
+        : '还需核对长回答是否从背景过渡到经过和结果。',
+      quote: transitions.length ? transitions.slice(0, 2).map(excerpt).join('\n') : organization.quote,
+    }, ...shared];
+  }
+  if (prompt.part === 3) {
+    const focus = prompt.discussionFocus ?? 'cause';
+    const line = lines.find(sentence => analysisSignals[focus].test(sentence));
+    const reasoning = lines.find(sentence => reason.test(sentence));
+    const scope = lines.find(sentence => /\b(if|in some cases|depends|not always|for example)\b/i.test(sentence));
+    return [opening, {
+      ...detail, status: line ? 'observed' : lines.length ? 'candidate' : 'insufficient',
+      detail: line ? '找到与' + analysisLabels[focus] + '有关的表达，回听核对它是否支持你的判断。'
+        : '还需核对回答有没有说明' + analysisLabels[focus] + '。',
+      quote: line ? excerpt(line) : detail.quote,
+    }, {
+      ...organization, status: reasoning && scope ? 'observed' : lines.length >= 2 ? 'candidate' : 'insufficient',
+      detail: reasoning && scope ? '找到理由与例子或条件的线索，可核对论证是否完整。'
+        : '回听立场、理由和例子或适用条件是否连成一条论证。',
+      quote: reasoning || scope ? [...new Set([reasoning, scope].filter((item): item is string => !!item))].map(excerpt).join('\n')
+        : organization.quote,
+    }, ...shared];
+  }
+  return observations;
+}
 
 export function observeSpeech(prompt: TutorPrompt, transcript: TranscriptRecord): Observation[] {
   const review = transcript.review;
@@ -123,7 +214,7 @@ export function observeSpeech(prompt: TutorPrompt, transcript: TranscriptRecord)
   const pause = [...(transcript.original?.pauses ?? [])].sort((a, b) => (b.end - b.start) - (a.end - a.start))[0];
   const missing = review?.partial ? '核对稿仍有空白片段，结论只覆盖已核对文字。' : '';
 
-  return [
+  return partEvidence(prompt, lines, [
     {
       skill: 'direct', status: direct ? 'observed' : total >= 5 ? 'candidate' : 'insufficient',
       detail: direct ? '开头出现了明确的选择或回答句式。请对照题目核对它是否切题。'
@@ -159,16 +250,16 @@ export function observeSpeech(prompt: TutorPrompt, transcript: TranscriptRecord)
       range: pause,
       quote: repeated && excerpt(repeated),
     },
-  ];
+  ]);
 }
 
 const TRANSFER_TOPICS = [
-  ['neighborhood-event', 'a community event for your neighbourhood'],
-  ['travel-day', 'a day trip for a visitor'],
-  ['local-exhibition', 'a small exhibition for a library'],
-  ['outdoor-space', 'an improvement to a public park'],
-  ['food-waste', 'a way for a market to reduce food waste'],
-  ['museum-visit', 'an activity for a museum visitor'],
+  ['neighborhood-event', 'a community event for your neighbourhood', 'community'],
+  ['travel-day', 'a day trip for a visitor', 'travel'],
+  ['local-exhibition', 'a small exhibition for a library', 'study'],
+  ['outdoor-space', 'an improvement to a public park', 'community'],
+  ['food-waste', 'a way for a market to reduce food waste', 'life'],
+  ['museum-visit', 'an activity for a museum visitor', 'hobbies'],
 ] as const;
 
 const TRANSFER_TEXT: Record<SpeakingSkill, (topic: string) => string> = {
@@ -179,7 +270,112 @@ const TRANSFER_TEXT: Record<SpeakingSkill, (topic: string) => string> = {
   delivery: topic => 'Tell someone about your idea for ' + topic + ' and why it would be worth trying.',
 };
 
-export function assignSpeakingTransfer(skill: SpeakingSkill, previouslySeen: string[]): TutorPrompt | undefined {
-  const topic = TRANSFER_TOPICS.find(([id]) => !previouslySeen.includes(id));
-  return topic && { id: topic[0], text: TRANSFER_TEXT[skill](topic[1]), kind: 'choice' };
+const LONG_TRANSFER = [
+  { id: 'library-notice', topic: 'community', text: 'Describe a notice that helped you use a shared place.',
+    cues: ['Where you saw the notice', 'What information it gave', 'How you acted on it', 'Explain why it was helpful.'],
+    signals: [['saw', 'near', 'library', 'on the wall'], ['notice', 'said', 'information'], ['went', 'followed', 'used'], ['helpful', 'because', 'easier']] },
+  { id: 'missed-connection', topic: 'travel', text: 'Describe a time you had to change your route during a journey.',
+    cues: ['Where you were going', 'Why your route changed', 'What route you took instead', 'Explain what you learned from the change.'],
+    signals: [['going', 'journey', 'train'], ['changed', 'delay', 'because'], ['instead', 'took', 'walked'], ['learned', 'next time', 'realised']] },
+  { id: 'lend-an-item', topic: 'life', text: 'Describe something you lent to another person.',
+    cues: ['What you lent', 'Why the person needed it', 'How you arranged to get it back', 'Explain whether you would lend it again.'],
+    signals: [['lent', 'borrowed', 'gave'], ['needed', 'because', 'asked'], ['back', 'returned', 'agreed'], ['again', 'next time', 'would']] },
+  { id: 'device-setting', topic: 'technology', text: 'Describe a setting you changed on a device.',
+    cues: ['What the device was', 'What the setting did', 'How you tested the change', 'Explain who else might find it useful.'],
+    signals: [['device', 'phone', 'tablet'], ['setting', 'changed', 'turned'], ['tested', 'tried', 'checked'], ['useful', 'help', 'because']] },
+  { id: 'project-pause', topic: 'hobbies', text: 'Describe a project you stopped and later decided to finish.',
+    cues: ['What the project was', 'Why you stopped', 'What made you return to it', 'Explain what you did differently.'],
+    signals: [['project', 'made', 'started'], ['stopped', 'couldn\'t', 'because'], ['returned', 'again', 'later'], ['different', 'instead', 'changed']] },
+  { id: 'practice-explanation', topic: 'study', text: 'Describe a time you changed the way you explained something.',
+    cues: ['What you were explaining', 'Who you were talking to', 'What you changed in your explanation', 'Explain how you knew the change worked.'],
+    signals: [['explained', 'showed', 'taught'], ['friend', 'student', 'class', 'colleague'], ['changed', 'example', 'instead'], ['worked', 'understood', 'asked']] },
+  { id: 'lost-property', topic: 'community', text: 'Describe a time you helped return something to its owner.',
+    cues: ['What you found and where', 'How you identified the owner', 'How you returned it', 'Explain what helped you decide what to do.'],
+    signals: [['found', 'saw', 'near'], ['owner', 'name', 'label'], ['returned', 'gave', 'called'], ['decided', 'because', 'helped']] },
+  { id: 'overnight-bag', topic: 'travel', text: 'Describe an item you were glad to have packed for a short trip.',
+    cues: ['What you packed', 'Why you were travelling', 'When you used it', 'Explain how you would pack for a similar trip.'],
+    signals: [['packed', 'bag', 'brought'], ['trip', 'visited', 'travel'], ['used', 'needed', 'when'], ['pack', 'next time', 'would']] },
+  { id: 'unexpected-meal', topic: 'life', text: 'Describe a meal you made with ingredients you already had.',
+    cues: ['What food you had available', 'How you chose what to make', 'How the meal turned out', 'Explain whether you would make it again.'],
+    signals: [['ingredients', 'fridge', 'had'], ['chose', 'decided', 'instead'], ['meal', 'tasted', 'finished'], ['again', 'would', 'because']] },
+  { id: 'digital-map', topic: 'technology', text: 'Describe a time a digital map gave you unexpected information.',
+    cues: ['What you were looking for', 'What the map showed', 'What you did next', 'Explain how you checked the information.'],
+    signals: [['looking for', 'trying', 'wanted'], ['map', 'showed', 'route'], ['next', 'went', 'changed'], ['checked', 'asked', 'looked']] },
+  { id: 'borrowed-instrument', topic: 'hobbies', text: 'Describe a time you tried someone else’s hobby equipment.',
+    cues: ['What equipment you tried', 'Who helped you get started', 'What it was like to use', 'Explain whether the experience changed your plans.'],
+    signals: [['tried', 'equipment', 'used'], ['helped', 'friend', 'showed'], ['felt', 'hard', 'easier'], ['changed', 'decided', 'because']] },
+  { id: 'useful-question', topic: 'study', text: 'Describe a question that helped you understand a difficult topic.',
+    cues: ['What you were learning', 'Who asked the question', 'What answer you heard', 'Explain what became clearer afterwards.'],
+    signals: [['learning', 'subject', 'topic'], ['asked', 'question', 'teacher'], ['answer', 'said', 'explained'], ['clearer', 'understood', 'because']] },
+] as const;
+
+const DISCUSSION_TRANSFER = [
+  { id: 'repair-stalls', topic: 'community', compare: 'How do free repair stalls and paid repair shops serve different needs?',
+    cause: 'Why might residents be reluctant to use a free repair stall?', proposal: 'How could a neighbourhood make a repair service easier to use?' },
+  { id: 'station-information', topic: 'travel', compare: 'When are announcements at a station more helpful than written signs?',
+    cause: 'Why do some station notices confuse visitors even when they are clearly written?',
+    proposal: 'How could stations explain sudden platform changes to unfamiliar travellers?' },
+  { id: 'shared-tools', topic: 'life', compare: 'What are the trade-offs of sharing basic tools instead of buying them?',
+    cause: 'Why might neighbours share some items willingly but keep others private?',
+    proposal: 'What rules could make a small tool-sharing scheme work well?' },
+  { id: 'software-updates', topic: 'technology', compare: 'For whom are automatic software updates more useful than manual updates?',
+    cause: 'Why do some users delay software updates even when they have the time?',
+    proposal: 'How could a software company tell users about an important update without interrupting them?' },
+  { id: 'local-exhibits', topic: 'hobbies', compare: 'How can online exhibits and in-person exhibits appeal to different hobbyists?',
+    cause: 'Why might people enjoy looking at other people’s work yet hesitate to show their own?',
+    proposal: 'How could hobby groups make a public exhibit less intimidating for beginners?' },
+  { id: 'learning-in-pairs', topic: 'study', compare: 'What kinds of tasks work better in pairs than alone?',
+    cause: 'Why might two learners with similar abilities benefit differently from working together?',
+    proposal: 'What could teachers do when one partner tends to do all the speaking?' },
+] as const;
+
+// Each additional setting gives a distinct situation and two realistic ways to handle it.
+const EXTRA_SETTINGS = [
+  ['tool-library', 'community', 'a community tool library', 'lending items by appointment', 'allowing walk-in borrowing'],
+  ['courtyard-events', 'community', 'a courtyard events programme', 'running small weekly groups', 'holding one large monthly event'],
+  ['notice-board', 'community', 'a neighbourhood notice board', 'posting permanent information', 'rotating notices every week'],
+  ['luggage-storage', 'travel', 'a station luggage service', 'offering staffed storage', 'providing self-service lockers'],
+  ['route-guide', 'travel', 'a walking trail guide', 'marking one standard route', 'suggesting several shorter routes'],
+  ['market-visitors', 'travel', 'a weekend market visit', 'booking a guided walk', 'providing a printed map'],
+  ['parcel-collection', 'life', 'a parcel collection arrangement', 'putting parcels in lockers', 'leaving them with a caretaker'],
+  ['morning-delivery', 'life', 'a grocery delivery service', 'guaranteeing a narrow time window', 'offering wider but cheaper slots'],
+  ['shared-laundry', 'life', 'a shared laundry room', 'requiring bookings', 'allowing people to use free machines immediately'],
+  ['bike-route-app', 'technology', 'a cycling route app', 'prioritising shorter routes', 'prioritising quiet streets'],
+  ['device-support', 'technology', 'a public device help desk', 'publishing step-by-step videos', 'providing individual appointments'],
+  ['event-reminders', 'technology', 'an event reminder service', 'sending automatic prompts', 'letting people request reminders'],
+  ['music-rehearsal', 'hobbies', 'a rehearsal space for amateur musicians', 'booking the whole room', 'sharing it with smaller groups'],
+  ['art-materials', 'hobbies', 'a small art club', 'lending basic materials', 'asking members to bring what they need'],
+  ['photo-walk', 'hobbies', 'a photography club outing', 'giving everyone the same subject', 'letting people choose their own subjects'],
+  ['peer-feedback', 'study', 'a peer feedback session', 'pairing learners of similar ability', 'mixing levels in small groups'],
+  ['listening-notes', 'study', 'a listening workshop', 'providing a checklist in advance', 'asking learners to design their own notes'],
+  ['study-appointments', 'study', 'a drop-in study service', 'taking bookings in advance', 'serving students in arrival order'],
+] as const;
+
+export function assignSpeakingTransfer(skill: SpeakingSkill, previouslySeen: string[], source?: TutorPrompt): TutorPrompt | undefined {
+  if (source?.part === 2) {
+    const card = LONG_TRANSFER.find(item => item.topic !== source.topic && !previouslySeen.includes('p2-transfer-' + item.id));
+    return card && { id: 'p2-transfer-' + card.id, text: card.text, topic: card.topic, part: 2, kind: 'long_turn',
+      cues: card.cues.map((text, index) => ({ text, signals: [...card.signals[index]] })) };
+  }
+  if (source?.part === 3) {
+    const focus = source.discussionFocus ?? 'cause';
+    const topic = DISCUSSION_TRANSFER.find(item => item.topic !== source.topic && !previouslySeen.includes('p3-transfer-' + item.id));
+    if (topic) return { id: 'p3-transfer-' + topic.id, text: topic[focus], topic: topic.topic,
+      part: 3, kind: 'discussion', discussionFocus: focus };
+    const extra = EXTRA_SETTINGS.find(([id, theme]) => theme !== source.topic && !previouslySeen.includes('p3-transfer-' + id));
+    if (!extra) return;
+    const [id, theme, subject, first, second] = extra;
+    const text = {
+      compare: 'What are the trade-offs between ' + first + ' and ' + second + ' for ' + subject + '?',
+      cause: 'Why might ' + first + ' work better than ' + second + ' for some users of ' + subject + '?',
+      proposal: 'How could someone organising ' + subject + ' choose between ' + first + ' and ' + second + '?',
+    }[focus];
+    return { id: 'p3-transfer-' + id, text, topic: theme, part: 3, kind: 'discussion', discussionFocus: focus };
+  }
+  const topic = TRANSFER_TOPICS.find(([id, , theme]) => theme !== source?.topic && !previouslySeen.includes(id));
+  if (topic) return { id: topic[0], text: TRANSFER_TEXT[skill](topic[1]), kind: 'choice', part: 1, topic: topic[2] };
+  if (source?.part === 1) {
+    const extra = EXTRA_SETTINGS.find(([id, theme]) => theme !== source.topic && !previouslySeen.includes('p1-transfer-' + id));
+    if (extra) return { id: 'p1-transfer-' + extra[0], text: TRANSFER_TEXT[skill](extra[2]), kind: 'choice', part: 1, topic: extra[1] };
+  }
 }

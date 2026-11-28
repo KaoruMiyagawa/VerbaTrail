@@ -11,16 +11,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db
+from app.content.speaking_practice import BY_VERSION, CATALOGUE, LEGACY_PROMPTS, LEGACY_VERSION
 from app.persistence.models import KnowledgeTopic, LearningSession, SpeakingPractice
 
 router = APIRouter(prefix="/speaking", tags=["speaking"])
-VERSION = "speaking-part1-v1"
-TOPIC = "ielts-speaking-part1"
-PROMPTS = {
-    "daily-routine": "What part of your daily routine do you enjoy most, and why?",
-    "study-place": "Where do you prefer to study, and what makes that place helpful?",
-    "hobby": "What hobby would you like to spend more time on?",
-}
 Learner = Annotated[str, Query(min_length=1, max_length=64)]
 
 
@@ -28,15 +22,16 @@ class CompleteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     learner_id: str = Field(default="default_learner", min_length=1, max_length=64)
     recording_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
-    prompt_id: Literal["daily-routine", "study-place", "hobby"]
-    prompt_version: Literal["speaking-part1-v1"]
+    prompt_id: str = Field(min_length=1, max_length=64)
+    prompt_version: str = Field(min_length=1, max_length=64)
     duration_seconds: float = Field(gt=0, le=600, allow_inf_nan=False)
     recorded_at: AwareDatetime
     self_check: list[Literal["direct", "detail", "pauses", "improvement"]] = Field(max_length=4)
 
 
-def _session_id(learner: str) -> str:
-    return "speak_" + sha256(f"{VERSION}:{learner}".encode()).hexdigest()[:40]
+def _session_id(learner: str, version: str, part: int) -> str:
+    namespace = version if version == LEGACY_VERSION else f"{version}:part{part}"
+    return "speak_" + sha256(f"{namespace}:{learner}".encode()).hexdigest()[:40]
 
 
 def _view(practice: SpeakingPractice) -> dict:
@@ -56,8 +51,13 @@ def _view(practice: SpeakingPractice) -> dict:
 
 @router.get("/prompts")
 def prompts():
-    return [{"id": key, "text": value, "version": VERSION, "part": 1,
-             "suggested_seconds": 30} for key, value in PROMPTS.items()]
+    return [{key: prompt[key] for key in ("id", "text", "version", "part", "suggested_seconds")}
+            for prompt in LEGACY_PROMPTS]
+
+
+@router.get("/catalogue")
+def catalogue():
+    return CATALOGUE
 
 
 @router.get("/practices")
@@ -70,9 +70,16 @@ def list_practices(learner_id: Learner = "default_learner", db: Session = Depend
 
 @router.post("/practices")
 def complete_practice(payload: CompleteRequest, db: Session = Depends(get_db)):
-    sid = _session_id(payload.learner_id)
     if len(set(payload.self_check)) != len(payload.self_check):
         raise HTTPException(422, "Self-check entries must be unique.")
+    prompt = BY_VERSION.get((payload.prompt_id, payload.prompt_version))
+    if prompt is None:
+        raise HTTPException(422, "Speaking question and version were not found.")
+    part = prompt["part"]
+    if part == 2 and payload.duration_seconds > prompt["suggested_seconds"]:
+        raise HTTPException(422, "The long-turn recording exceeds two minutes.")
+    sid = _session_id(payload.learner_id, payload.prompt_version, part)
+    topic = f"ielts-speaking-part{part}"
 
     def replay(row: SpeakingPractice):
         recorded = row.recorded_at.replace(tzinfo=timezone.utc) if row.recorded_at.tzinfo is None else row.recorded_at
@@ -88,17 +95,17 @@ def complete_practice(payload: CompleteRequest, db: Session = Depends(get_db)):
         if existing:
             return replay(existing)
         try:
-            if db.get(KnowledgeTopic, TOPIC) is None:
-                db.add(KnowledgeTopic(id=TOPIC, slug=TOPIC, domain_code="ielts_speaking",
-                                      title="IELTS Speaking Part 1", summary="Original speaking practice"))
+            if db.get(KnowledgeTopic, topic) is None:
+                db.add(KnowledgeTopic(id=topic, slug=topic, domain_code="ielts_speaking",
+                                      title=f"IELTS Speaking Part {part}", summary="Original speaking practice"))
                 db.flush()
             if db.get(LearningSession, sid) is None:
-                db.add(LearningSession(id=sid, learner_id=payload.learner_id, topic_id=TOPIC,
-                                       exam_spec_version=VERSION))
+                db.add(LearningSession(id=sid, learner_id=payload.learner_id, topic_id=topic,
+                                       exam_spec_version=payload.prompt_version))
                 db.flush()
             row = SpeakingPractice(
                 recording_id=payload.recording_id, session_id=sid, prompt_id=payload.prompt_id,
-                prompt_version=VERSION, prompt_text=PROMPTS[payload.prompt_id],
+                prompt_version=payload.prompt_version, prompt_text=prompt["text"],
                 duration_seconds=payload.duration_seconds, recorded_at=payload.recorded_at,
                 self_check=payload.self_check,
             )

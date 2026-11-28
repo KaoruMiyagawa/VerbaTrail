@@ -45,7 +45,7 @@ export const SKILLS = {
     availability: 'implemented',
     workspace: 'speaking',
     examVariants,
-    availableCapabilities: ['原创 Part 1 问题', '本机转写与核对', '证据诊断与追问', '训练重述', '独立口语迁移'],
+    availableCapabilities: ['原创 Part 1–3 题库', '连续练习和计时主题卡', '本机转写与核对', '证据教学与独立迁移', '本机练习记录'],
   },
   reading: {
     id: 'reading',

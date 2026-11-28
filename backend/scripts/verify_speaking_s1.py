@@ -34,7 +34,7 @@ METADATA_FIELDS = {
 PRACTICES = "/api/v1/speaking/practices"
 
 
-def fixtures(model, root):
+def fixtures(model, root, examples=None):
     from piper import PiperVoice
 
     config = model.with_suffix(".onnx.json")
@@ -42,7 +42,7 @@ def fixtures(model, root):
     assert sha256(config.read_bytes()).hexdigest() == CONFIG_SHA256
     voice = PiperVoice.load(model, config_path=config)
     rendered = []
-    for label, lines, gap in (("formal", INITIAL, 1.4), ("rehearsal", REHEARSAL, 0.3), ("transfer", TRANSFER, 0.3)):
+    for label, lines, gap in examples or (("formal", INITIAL, 1.4), ("rehearsal", REHEARSAL, 0.3), ("transfer", TRANSFER, 0.3)):
         raw, ready = root / f"{label}-raw.wav", root / f"{label}.wav"
         with wave.open(str(raw), "wb") as recording:
             rate = 22050
@@ -64,8 +64,16 @@ def fixtures(model, root):
 
 
 def open_speaking(page):
-    page.get_by_role("link", name=re.compile("进入口语")).click()
-    expect(page.get_by_role("heading", name="Speaking · 口语")).to_be_visible()
+    heading = page.get_by_role("heading", name="Speaking · 口语", exact=True)
+    entry = page.get_by_role("link", name=re.compile("进入口语"))
+    expect(heading.or_(entry).first).to_be_visible(timeout=15_000)
+    if not heading.is_visible():
+        entry.click()
+    expect(heading).to_be_visible()
+
+
+def start_question(page, title, label="练习此题"):
+    page.get_by_role("article", name=title, exact=True).get_by_role("button", name=label, exact=True).click()
 
 
 def capture(scope, label, seconds):
@@ -158,11 +166,11 @@ def verify(playwright, executable, piper_voice, model_dir, evidence):
                     _, stopped = observation.enter_context(watch_backend(process.pid, profile, port))
                     inspect_requests(page)
                     open_speaking(page)
-                    choice = page.get_by_label("选择问题")
-                    choice.select_option("hobby")
+                    page.get_by_label("主题", exact=True).select_option("hobbies")
                     expect(page.get_by_role("heading", name=re.compile("What hobby"))).to_be_visible()
-                    choice.select_option("daily-routine")
-                    initial_card = page.locator(".speaking-page > section").first
+                    page.get_by_label("主题", exact=True).select_option("life")
+                    start_question(page, "What part of your daily routine do you enjoy most, and why?")
+                    initial_card = page.get_by_role("region", name="单题自由练习")
                     capture(initial_card, "开始录音", initial[1])
                     formal = page.get_by_role("region", name="正式回答", exact=True)
                     assert playback(page, "正式回答录音") > .35
@@ -258,7 +266,9 @@ def verify(playwright, executable, piper_voice, model_dir, evidence):
                     expect(page.get_by_role("region", name="迁移证据比较")).to_be_visible()
                     assert saved(page, blobs=True) == final
                     assert playback(page, "独立迁移录音") > .35
-                    initial_card = page.locator(".speaking-page > section").first
+                    page.get_by_role("button", name="← 返回口语题库").click()
+                    start_question(page, "What part of your daily routine do you enjoy most, and why?")
+                    initial_card = page.get_by_role("region", name="单题自由练习")
                     capture(initial_card, "开始录音", initial[1])
                     formal = page.get_by_role("region", name="正式回答", exact=True)
                     expect(formal.get_by_text(re.compile("尚未配置完整的本机 Whisper 模型"))).to_be_visible()

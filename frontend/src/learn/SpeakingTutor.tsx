@@ -1,12 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  assignSpeakingTransfer, observeSpeech, SPEAKING_SKILLS,
-  type Observation, type SpeakingSkill, type SpeakingTake, type TrainingTake,
-  type TranscriptRecord, type TutorRecord,
+  assignSpeakingTransfer, observeSpeech, skillForPrompt, SPEAKING_SKILLS,
+  type Observation, type SpeakingSkill, type TrainingTake, type TranscriptRecord, type TutorPrompt, type TutorRecord,
 } from './speakingTutorModel';
 import { listSpeakingTutorials, saveSpeakingTutorial } from './speakingStorage';
 import { replaySpeakingRange, SpeakingPlayback, SpeakingTranscriptPanel, speakingTime } from './SpeakingTranscriptPanel';
-import { useSpeakingRecorder } from './useSpeakingRecorder';
+import { CaptureTake, SpeakingPreparation, SpeakingQuestion } from './SpeakingCapture';
 
 const SKILLS = Object.keys(SPEAKING_SKILLS) as SpeakingSkill[];
 const LABELS = { candidate: '待核对', observed: '已观察到线索', insufficient: '证据有限' };
@@ -34,26 +33,8 @@ function PauseEvidence({ blob, observation }: { blob: Blob; observation: Observa
   </div>;
 }
 
-function CaptureTake({ label, disabled, onCapture }: {
-  label: string; disabled: boolean; onCapture: (take: SpeakingTake) => Promise<void>;
-}) {
-  const recording = useSpeakingRecorder();
-  return <div>
-    {recording.error && <p role="alert" className="focus-notice danger">{recording.error}</p>}
-    <p aria-live="polite">{recording.status === 'starting' ? '等待麦克风权限…'
-      : recording.status === 'recording' ? '正在录音 · ' + recording.seconds + ' 秒'
-        : recording.status === 'saving' ? '正在保存录音…' : '麦克风未录音'}</p>
-    <div className="focus-actions">
-      <button type="button" className="focus-button" disabled={disabled || recording.status !== 'idle' || recording.pending}
-        onClick={() => void recording.start(onCapture)}>{label}</button>
-      <button type="button" className="focus-button-secondary" disabled={recording.status !== 'recording'}
-        onClick={recording.stop}>停止录音</button>
-      {recording.pending && <button type="button" className="focus-button-secondary" onClick={recording.retry}>重试保存录音</button>}
-    </div>
-  </div>;
-}
-
-function Followup({ observations, saving, onSave }: {
+function Followup({ prompt, observations, saving, onSave }: {
+  prompt: TutorPrompt;
   observations: Observation[];
   saving: boolean;
   onSave: (skill: SpeakingSkill, answer: ProbeAnswer) => void;
@@ -69,11 +50,11 @@ function Followup({ observations, saving, onSave }: {
     <h3 id="speaking-probe-title">区分性追问</h3>
     <label>选择要核对的表达技能
       <select value={skill} disabled={saving} onChange={event => { setSkill(event.target.value as SpeakingSkill); setAnswer(''); }}>
-        {SKILLS.map(key => <option key={key} value={key}>{SPEAKING_SKILLS[key].name}</option>)}
+        {SKILLS.map(key => <option key={key} value={key}>{skillForPrompt(prompt, key).name}</option>)}
       </select>
     </label>
     <fieldset disabled={saving} className="speaking-probe">
-      <legend>{SPEAKING_SKILLS[skill].probe}</legend>
+      <legend>{skillForPrompt(prompt, skill).probe}</legend>
       {choices.map(([key, label]) => <label key={key} className="speaking-check">
         <input type="radio" name="speaking-probe-answer" checked={answer === key} onChange={() => setAnswer(key)} />
         {label}
@@ -84,20 +65,27 @@ function Followup({ observations, saving, onSave }: {
   </section>;
 }
 
-export function SpeakingTutor({ record, blob, onUpdate, onClose }: {
+export function SpeakingTutor({ record, blob, onUpdate, onClose, onBusyChange }: {
   record: TutorRecord;
   blob: Blob;
   onUpdate: (record: TutorRecord) => void;
   onClose: () => void;
+  onBusyChange?: (working: boolean) => void;
 }) {
   const [plan, setPlan] = useState(record.plan ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [capturing, setCapturing] = useState(false);
   const inFlight = useRef(false);
+  const working = saving || capturing;
+  useEffect(() => {
+    onBusyChange?.(working);
+    return () => onBusyChange?.(false);
+  }, [working, onBusyChange]);
   const observations = record.initial.review ? observeSpeech(record.prompt, record.initial) : [];
   const needsCorrection = record.probe?.answer === 'recognition';
   const focus = record.probe?.skill;
-  const training = focus && !needsCorrection ? SPEAKING_SKILLS[focus] : undefined;
+  const training = focus && !needsCorrection ? skillForPrompt(record.prompt, focus) : undefined;
   const migration = record.transfer;
   const transferTake = migration?.take;
   const rehearsal = record.rehearsal;
@@ -131,7 +119,7 @@ export function SpeakingTutor({ record, blob, onUpdate, onClose }: {
     try {
       const history = await listSpeakingTutorials(record.learnerId);
       const seen = history.flatMap(item => item.transfer ? [item.transfer.prompt.id] : []);
-      const prompt = assignSpeakingTransfer(focus, seen);
+      const prompt = assignSpeakingTransfer(focus, seen, record.prompt);
       if (prompt) await save({ transfer: { prompt } });
       else setError('这台设备的独立迁移主题已全部使用。原有训练和证据仍可回看。');
     } catch { setError('未能准备新的迁移题目，请重试。'); }
@@ -149,9 +137,9 @@ export function SpeakingTutor({ record, blob, onUpdate, onClose }: {
     <section className="focus-card speaking-card" aria-labelledby="speaking-tutor-title">
       <div className="speaking-tutor-header">
         <h2 id="speaking-tutor-title">自适应口语教学</h2>
-        <button type="button" className="focus-button-quiet" disabled={saving} onClick={onClose}>收起口语教学</button>
+        <button type="button" className="focus-button-quiet" disabled={working} onClick={onClose}>收起口语教学</button>
       </div>
-      <p lang="en">{record.prompt.text}</p>
+      <SpeakingQuestion text={record.prompt.text} cues={record.prompt.cues} />
       <p>以下按录音和核对稿提供练习反馈。发音质量及 IELTS 分数需要另行评估。</p>
       {error && <p role="alert" className="focus-notice danger">{error}</p>}
       {needsCorrection && <p role="status">这次追问指向识别偏差。请回听并保存更新后的核对稿，再继续诊断。</p>}
@@ -168,12 +156,12 @@ export function SpeakingTutor({ record, blob, onUpdate, onClose }: {
       <h3 id="speaking-diagnosis-title">证据诊断</h3>
       <p>以下提示以你核对过的逐字稿为依据。每条线索都可以结合原录音复核。</p>
       {observations.map(item => <article className="speaking-observation" key={item.skill}>
-        <h4>{SPEAKING_SKILLS[item.skill].name}</h4>
+        <h4>{skillForPrompt(record.prompt, item.skill).name}</h4>
         <ObservationContent item={item} />
         {item.range && <PauseEvidence blob={blob} observation={item} />}
       </article>)}
     </section>}
-    {observations.length > 0 && !record.probe && <Followup observations={observations} saving={saving}
+    {observations.length > 0 && !record.probe && <Followup prompt={record.prompt} observations={observations} saving={saving}
       onSave={(skill, answer) => { void save({ probe: { skill, answer } }).catch(() => undefined); }} />}
     {training && <section className="focus-card speaking-card" aria-labelledby="speaking-training-title">
       <h3 id="speaking-training-title">专项训练 · {training.name}</h3>
@@ -187,6 +175,7 @@ export function SpeakingTutor({ record, blob, onUpdate, onClose }: {
           </>}
         </>}
       {record.plan && !rehearsal && <CaptureTake label="开始重新口述" disabled={saving}
+        maxSeconds={record.prompt.part === 2 ? 120 : undefined} onBusyChange={setCapturing}
         onCapture={take => setRehearsal({ ...take, transcript: {} })} />}
       {rehearsal && <SpeakingTranscriptPanel blob={rehearsal.blob} label="训练重述" record={rehearsal.transcript}
         reviewAction="保存训练重述" locked={!!migration}
@@ -197,9 +186,15 @@ export function SpeakingTutor({ record, blob, onUpdate, onClose }: {
     </section>}
     {migration && <section className="focus-card speaking-card" aria-labelledby="speaking-transfer-title">
       <h3 id="speaking-transfer-title">独立口语迁移</h3>
-      <p lang="en">{migration.prompt.text}</p>
-      {!transferTake && <CaptureTake label="开始独立迁移录音" disabled={saving}
-        onCapture={take => saveTransferTake({ ...take, transcript: {} })} />}
+      <SpeakingQuestion text={migration.prompt.text} cues={migration.prompt.cues} />
+      {!transferTake && (migration.prompt.part === 2
+        ? <SpeakingPreparation seconds={60} endsAt={migration.prepEndsAt} disabled={saving}
+            onPrepare={() => void save({ transfer: { ...migration, prepEndsAt: Date.now() + 60_000 } }).catch(() => undefined)}>
+            {ready => <CaptureTake label="开始独立迁移录音" disabled={saving || !ready} maxSeconds={120}
+              onBusyChange={setCapturing} onCapture={take => saveTransferTake({ ...take, transcript: {} })} />}
+          </SpeakingPreparation>
+        : <CaptureTake label="开始独立迁移录音" disabled={saving} onBusyChange={setCapturing}
+            onCapture={take => saveTransferTake({ ...take, transcript: {} })} />)}
       {transferTake && <SpeakingTranscriptPanel blob={transferTake.blob} label="独立迁移" record={transferTake.transcript}
         reviewAction="提交独立迁移并比较" locked={!!transferTake.transcript.review}
         onOriginal={original => saveTransferTake({ ...transferTake, transcript: { original } })}

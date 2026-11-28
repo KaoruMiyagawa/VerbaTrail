@@ -1,5 +1,6 @@
 import type { SpeakingMetadata } from '../api/speaking';
 import type { TutorRecord } from './speakingTutorModel';
+import { promptKey, recordingPromptKey, type SpeakingRun } from './speakingPractice';
 
 export interface LocalRecording {
   metadata: SpeakingMetadata;
@@ -10,16 +11,22 @@ export interface LocalRecording {
 const DATABASE = 'verbatrail-speaking-v1';
 const STORE = 'recordings';
 const TUTOR = 'tutorials';
+const RUNS = 'practice-runs';
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 2);
+    const request = indexedDB.open(DATABASE, 3);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) {
         request.result.createObjectStore(STORE, { keyPath: 'metadata.recording_id' });
       }
-      request.result.createObjectStore(TUTOR, { keyPath: ['recordingId', 'version'] })
-        .createIndex('transferExposure', ['learnerId', 'transfer.prompt.id'], { unique: true });
+      if (!request.result.objectStoreNames.contains(TUTOR)) {
+        request.result.createObjectStore(TUTOR, { keyPath: ['recordingId', 'version'] })
+          .createIndex('transferExposure', ['learnerId', 'transfer.prompt.id'], { unique: true });
+      }
+      if (!request.result.objectStoreNames.contains(RUNS)) {
+        request.result.createObjectStore(RUNS, { keyPath: 'id' }).createIndex('learner', 'learnerId');
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -47,6 +54,42 @@ export const listRecordings = async (learner: string) =>
     .filter(item => item.metadata.learner_id === learner);
 export const saveRecording = (item: LocalRecording) =>
   transaction<IDBValidKey>('readwrite', store => store.put(item));
+
+export const listSpeakingRuns = (learner: string) =>
+  transaction<SpeakingRun[]>('readonly', store => store.index('learner').getAll(learner), RUNS);
+
+export async function saveSpeakingRun(run: SpeakingRun, recording?: LocalRecording) {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(recording ? [RUNS, STORE] : RUNS, 'readwrite');
+      const runs = tx.objectStore(RUNS);
+      const lookup = runs.get(run.id);
+      lookup.onsuccess = () => {
+        const current = lookup.result as SpeakingRun | undefined;
+        if ((current?.revision ?? 0) !== run.revision - 1 || (current && run.learnerId !== current.learnerId)) {
+          tx.abort();
+          return;
+        }
+        if (recording) {
+          const step = run.steps[run.cursor];
+          const metadata = recording.metadata;
+          if (!current || current.cursor !== run.cursor || current.steps[run.cursor].recordingId ||
+              step.recordingId !== metadata.recording_id || metadata.learner_id !== run.learnerId ||
+              promptKey(step.prompt) !== recordingPromptKey(metadata)) {
+            tx.abort();
+            return;
+          }
+          tx.objectStore(STORE).add(recording);
+        }
+        runs.put(run);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('Speaking practice changed in another window'));
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
 export async function deleteRecording(id: string) {
   const db = await openDatabase();
   try {

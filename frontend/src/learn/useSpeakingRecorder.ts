@@ -13,6 +13,7 @@ export function useSpeakingRecorder() {
   const recorder = useRef<MediaRecorder>();
   const media = useRef<MediaStream>();
   const started = useRef(0);
+  const limit = useRef(600);
   const mounted = useRef(false);
   const retry = useRef<(() => Promise<void>)>();
   const state = useRef<'idle' | 'starting' | 'recording' | 'saving'>('idle');
@@ -40,12 +41,13 @@ export function useSpeakingRecorder() {
 
   useEffect(() => {
     if (status !== 'recording') return;
+    const stopAtLimit = () => { if (recorder.current?.state === 'recording') recorder.current.stop(); };
     const clock = window.setInterval(() => {
       const elapsed = (performance.now() - started.current) / 1000;
-      setSeconds(Math.floor(elapsed));
-      if (elapsed >= 600 && recorder.current?.state === 'recording') recorder.current.stop();
+      setSeconds(Math.min(limit.current, Math.floor(elapsed)));
     }, 250);
-    return () => window.clearInterval(clock);
+    const deadline = window.setTimeout(stopAtLimit, Math.max(0, limit.current * 1000 - (performance.now() - started.current)));
+    return () => { window.clearInterval(clock); window.clearTimeout(deadline); };
   }, [status]);
 
   function save(action: () => Promise<void>) {
@@ -65,7 +67,7 @@ export function useSpeakingRecorder() {
     void retry.current();
   }
 
-  async function start(onCapture: (take: SpeakingTake) => Promise<void>) {
+  async function start(onCapture: (take: SpeakingTake) => Promise<void>, maxSeconds = 600) {
     if (state.current !== 'idle' || retry.current) return;
     if (microphoneOwner) { setError('请先结束当前正在进行的口语录音。'); return; }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -82,6 +84,7 @@ export function useSpeakingRecorder() {
         return;
       }
       media.current = acquired;
+      limit.current = maxSeconds;
       const instance = new MediaRecorder(acquired);
       const chunks: Blob[] = [];
       let interrupted = false;
@@ -97,7 +100,7 @@ export function useSpeakingRecorder() {
       instance.onerror = () => interrupt('录音设备出现错误，请检查麦克风并重试。');
       instance.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       instance.onstop = () => {
-        const elapsed = Math.min(600, Math.max(0, (performance.now() - started.current) / 1000));
+        const elapsed = Math.min(limit.current, Math.max(0, (performance.now() - started.current) / 1000));
         release();
         if (!mounted.current) return;
         if (interrupted) { transition('idle'); return; }
