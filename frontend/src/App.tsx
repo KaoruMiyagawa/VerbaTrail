@@ -28,6 +28,7 @@ import { FocusProfileWorkspace } from './profile-workspace/FocusProfileWorkspace
 import { ProfileWorkspacePlaceholder } from './profile-workspace/ProfileWorkspacePlaceholder';
 import { ReviewWorkspacePlaceholder } from './review-workspace/ReviewWorkspacePlaceholder';
 import { LearnHome, PlannedSkillPage } from './learn/LearnHome';
+import { AdaptiveStudyJourney } from './learn/AdaptiveStudyPanel';
 import { plannedSkills } from './learn/skills';
 import { ListeningWorkspace } from './learn/ListeningWorkspace';
 import { WritingWorkspace } from './learn/WritingWorkspace';
@@ -197,6 +198,7 @@ export const App: React.FC = () => {
       onChangeUiMode={dataMode === 'demo' ? setUiMode : undefined}
       onResetProgression={dataMode === 'demo' ? handleResetToStageOne : undefined}
     >
+      {dataMode === 'real' && <AdaptiveStudyJourney workspace={activeWorkspace} onNavigate={navigateWorkspace} />}
       {activeWorkspace === 'assessment' || activeWorkspace === 'writing-assessment' ? (
         <AssessmentWorkspace key={activeWorkspace} onNavigate={navigateWorkspace}
           writingOnly={activeWorkspace === 'writing-assessment'} />

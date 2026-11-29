@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     review_intervals_days: tuple[int, ...] = Field(
         default=(1, 3, 7, 14), validation_alias="REVIEW_INTERVALS_DAYS"
     )
+    adaptive_study_daily_token_budget: int = Field(default=4096, ge=0, le=100_000,
+                                                  validation_alias="ADAPTIVE_STUDY_DAILY_TOKEN_BUDGET")
 
     @property
     def cors_origin_list(self) -> list[str]:

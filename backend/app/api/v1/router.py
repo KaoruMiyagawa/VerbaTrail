@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.v1.adaptive_study import router as adaptive_study_router
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.api.v1.exams import router as exams_router
 from app.api.v1.listening import router as listening_router
@@ -23,6 +24,7 @@ from app.api.v1.assessment_writing import router as assessment_writing_router
 from app.api.v1.reading_practice import router as reading_practice_router
 
 api_v1_router = APIRouter()
+api_v1_router.include_router(adaptive_study_router)
 api_v1_router.include_router(assessment_runs_router)
 api_v1_router.include_router(assessment_reading_router)
 api_v1_router.include_router(assessment_listening_router)

@@ -195,14 +195,26 @@ class WritingTransferService:
             AssessmentWritingTransfer.learner_id == self.learner_id,
         )))
 
-    def start(self) -> WritingTransferView:
+    def _candidates(self, plan):
+        catalog = GUIDED_CATALOG if self.content.response_focus or plan.aspect == "task_alignment" else CATALOG
+        return [task for task in catalog if task.aspect == plan.aspect
+                and task.topic_id != self.content.topic_id
+                and task.prompt != plan.task_prompt and task.material != plan.anchor.source_reference.quote]
+
+    def fresh_available(self) -> bool:
         if assignment := self._find():
+            return not assignment.repeated_exposure
+        plan, _, _ = self._basis()
+        seen = self._seen_materials()
+        return any(task.material_id not in seen for task in self._candidates(plan))
+
+    def start(self, *, require_fresh: bool = False) -> WritingTransferView:
+        if assignment := self._find():
+            if require_fresh and assignment.repeated_exposure:
+                raise WritingTransferConflict("No unseen Writing transfer material is available.")
             return self._view(assignment, self._response(assignment))
         plan, revision, _ = self._basis()
-        catalog = GUIDED_CATALOG if self.content.response_focus or plan.aspect == "task_alignment" else CATALOG
-        candidates = [task for task in catalog if task.aspect == plan.aspect
-                      and task.topic_id != self.content.topic_id
-                      and task.prompt != plan.task_prompt and task.material != plan.anchor.source_reference.quote]
+        candidates = self._candidates(plan)
         if not candidates:
             raise WritingTransferConflict("No distinct Writing transfer material is available for this target.")
 
@@ -230,6 +242,8 @@ class WritingTransferService:
                     raise
                 continue
             return self._view(assignment, None)
+        if require_fresh:
+            raise WritingTransferConflict("No unseen Writing transfer material is available.")
         assignment = assign(candidates[0], True)
         self.db.add(assignment)
         self.db.flush()

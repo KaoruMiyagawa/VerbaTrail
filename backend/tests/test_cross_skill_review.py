@@ -187,12 +187,12 @@ def test_cross_skill_migration_follows_listening_and_matches_the_orm(session_fac
 
     revision = "0019_cross_skill_reviews"
     script = ScriptDirectory.from_config(get_alembic_config(test_settings.database_url))
-    assert script.get_heads() == [revision]
+    assert script.get_revision(script.get_current_head()).down_revision == revision
     assert script.get_revision(revision).down_revision == "0018_listening_tutorial"
     with session_factory() as db:
         connection = db.connection()
         inspector = inspect(connection)
-        assert MigrationContext.configure(connection).get_current_revision() == revision
+        assert MigrationContext.configure(connection).get_current_revision() == script.get_current_head()
         assert [column["name"] for column in inspector.get_columns("skill_reviews")] == list(SkillReview.__table__.columns.keys())
         assert not connection.exec_driver_sql("PRAGMA foreign_key_check").all()
 

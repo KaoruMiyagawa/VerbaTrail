@@ -1022,6 +1022,34 @@ class SkillReview(Base):
     remediation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AdaptiveStudyDecision(Base):
+    """One candidate set, constrained selection and observed task outcome."""
+
+    __tablename__ = "adaptive_study_decisions"
+    __table_args__ = (
+        UniqueConstraint("learner_id", "request_key", name="uq_adaptive_study_request"),
+        UniqueConstraint("learner_id", "ordinal", name="uq_adaptive_study_ordinal"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("study"))
+    learner_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    request_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    allow_model: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    state: Mapped[str] = mapped_column(String(24), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    selected_id: Mapped[str | None] = mapped_column(String(64))
+    action_id: Mapped[str | None] = mapped_column(String(64))
+    execution: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    model_audit: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    charged_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class ModelCall(Base):
     """Append-only redacted audit record of an AI model invocation (ARCHITECTURE.md Section 4 & 7).
 
