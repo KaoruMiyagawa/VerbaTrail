@@ -187,7 +187,7 @@ def test_cross_skill_migration_follows_listening_and_matches_the_orm(session_fac
 
     revision = "0019_cross_skill_reviews"
     script = ScriptDirectory.from_config(get_alembic_config(test_settings.database_url))
-    assert script.get_revision(script.get_current_head()).down_revision == revision
+    assert script.get_revision("0020_adaptive_study").down_revision == revision
     assert script.get_revision(revision).down_revision == "0018_listening_tutorial"
     with session_factory() as db:
         connection = db.connection()

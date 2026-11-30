@@ -91,7 +91,11 @@ class AdaptiveStudy:
     def _elapsed(self, row, now):
         return now - self.service._as_utc(row.created_at)
 
-    def decide(self, payload):
+    def observe_ranked(self, payload, *, preferred=(), as_of=None):
+        memory, options = self._tools(payload).observe()
+        return memory, rank_candidates(options, payload.minutes, memory.learning_goal, preferred, as_of)
+
+    def decide(self, payload, *, allowed_ids=None, preferred=(), as_of=None):
         # Reuse R1's idempotent reconciliation and release its write transaction.
         CrossSkillReview(self.service).plan(self.learner, payload.review_signals)
         self._lock()
@@ -112,11 +116,11 @@ class AdaptiveStudy:
             if self._elapsed(active, now) < LEASE:
                 return active
             self._set_rules(active, "interrupted")
-        memory, options = self._tools(payload).observe()
+        _, ranked = self.observe_ranked(payload, preferred=preferred, as_of=as_of)
         skipped = {row.action_id or row.selected_id for row in recent if row.state == "skipped"
                    and row.result and now.isoformat() < row.result.get("until", "")}
-        candidates = [candidate for candidate in rank_candidates(options, payload.minutes, memory.learning_goal)
-                      if candidate.id not in skipped][:16]
+        candidates = [candidate for candidate in ranked if candidate.id not in skipped
+                      and (allowed_ids is None or candidate.id in allowed_ids)][:16]
         if (active and active.state == "recommended" and active.minutes == payload.minutes
                 and active.allow_model == payload.allow_model
                 and [item["id"] for item in active.candidates] == [item.id for item in candidates]):

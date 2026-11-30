@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { WorkspaceId } from '../app-shell/navigation';
 import { decideStudy, skipStudy, startStudy, studyHistory, syncStudy, type StudyCandidate, type StudyPlan } from '../api/studyAgent';
 import { localTransferSignals } from '../review-workspace/IndependentReview';
-import { ACTIVE_STUDY, OPEN_STUDY, STUDY_LEARNER, openStudyTask, studySpeakingState } from './studyHandoff';
+import { ACTIVE_DAILY, ACTIVE_STUDY, OPEN_STUDY, STUDY_LEARNER, openStudyTask, studySpeakingState } from './studyHandoff';
 
 const labels = { reading: '阅读', listening: '听力', writing: '写作', speaking: '口语' };
 const actionNames = { collect_evidence: '收集证据', diagnose: '诊断', practice: '专项训练', transfer: '独立迁移', review: '延迟复习' };
@@ -133,7 +133,7 @@ export function AdaptiveStudyJourney({ workspace, onNavigate }: {
   workspace: WorkspaceId; onNavigate: (workspace: WorkspaceId) => void;
 }) {
   const [result, setResult] = useState('');
-  const id = workspace === 'home' ? null : localStorage.getItem(ACTIVE_STUDY);
+  const id = workspace === 'home' || localStorage.getItem(ACTIVE_DAILY) ? null : localStorage.getItem(ACTIVE_STUDY);
   useEffect(() => {
     setResult('');
     if (!id) return;

@@ -1050,6 +1050,49 @@ class AdaptiveStudyDecision(Base):
     charged_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+class StudyPlanPreference(Base):
+    __tablename__ = "study_plan_preferences"
+
+    learner_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    daily_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    preferred_skills: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    utc_offset_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    allow_model: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class DailyStudyPlan(Base):
+    """Immutable snapshot of a day's recommended, unstarted work."""
+    __tablename__ = "daily_study_plans"
+    __table_args__ = (Index("ix_daily_study_plan_learner_day", "learner_id", "day", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    learner_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    day: Mapped[str] = mapped_column(String(10), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+
+class DailyStudyTask(Base):
+    """Execution and foreground time linked to the authoritative A1 decision."""
+    __tablename__ = "daily_study_tasks"
+    __table_args__ = (UniqueConstraint("learner_id", "candidate_id", name="uq_daily_task_learner_candidate"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("daily"))
+    learner_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("daily_study_plans.id", ondelete="RESTRICT"), nullable=False)
+    candidate_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    decision_id: Mapped[str | None] = mapped_column(ForeignKey("adaptive_study_decisions.id", ondelete="RESTRICT"), unique=True)
+    candidate: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    assignment: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    time_by_day: Mapped[dict[str, int]] = mapped_column(JSON, nullable=False)
+    started_day: Mapped[str] = mapped_column(String(10), nullable=False)
+    finished_day: Mapped[str | None] = mapped_column(String(10))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+
+
 class ModelCall(Base):
     """Append-only redacted audit record of an AI model invocation (ARCHITECTURE.md Section 4 & 7).
 

@@ -405,7 +405,8 @@ class StudyTools:
             if answer and answer.id != s["latest_id"]:
                 return {"outcome": "completed", "reference": answer.id, "summary": "已保存诊断或训练题的作答。"}
         elif tool == "writing_practice":
-            saved = db.scalar(select(WritingRevision).join(LearningSession).where(
+            saved = db.scalar(select(WritingRevision).join(
+                LearningSession, LearningSession.id == WritingRevision.session_id).where(
                 WritingRevision.session_id == execution["session_id"], LearningSession.learner_id == learner)
                 .order_by(WritingRevision.submitted_at.desc()).limit(1))
             if saved:

@@ -5,6 +5,7 @@ import { SPEAKING_RUN_VERSION } from './speakingPractice';
 
 export const STUDY_LEARNER = 'default_learner';
 export const ACTIVE_STUDY = 'verbatrail.adaptive-study.active';
+export const ACTIVE_DAILY = 'verbatrail.daily-study.active';
 export const OPEN_STUDY = 'verbatrail.adaptive-study.open';
 
 export async function studySpeakingState(): Promise<SpeakingState[]> {
@@ -81,5 +82,6 @@ export async function openStudyTask(plan: StudyPlan) {
       throw new Error('学习入口当前不可用。');
   }
   localStorage.setItem(ACTIVE_STUDY, plan.id);
+  localStorage.removeItem(ACTIVE_DAILY);
   return task.workspace;
 }

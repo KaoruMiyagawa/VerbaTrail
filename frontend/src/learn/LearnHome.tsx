@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { WORKSPACE_PATHS, type WorkspaceId } from '../app-shell/navigation';
 import { ExamGoalSettings } from './ExamGoalSettings';
 import { AdaptiveStudyPanel } from './AdaptiveStudyPanel';
+import { DailyStudyCenter } from './DailyStudyCenter';
 import { EXAM_VARIANT_LABELS, SKILL_AVAILABILITY_LABELS, skillEntryRoute, skills, type PlannedSkill, type SkillDefinition } from './skills';
 
 type Navigate = (workspace: WorkspaceId) => void;
@@ -51,11 +52,12 @@ export function LearnHome({ onNavigate }: { onNavigate: Navigate }) {
         <p>选择一项技能，进入练习或查看学习计划。</p>
       </div>
     </header>
-    <AdaptiveStudyPanel onNavigate={onNavigate} />
+    <DailyStudyCenter onNavigate={onNavigate} />
     <section className="focus-card focus-card-quiet"><h2>初始能力评估</h2><p>通过简短任务采集 Reading、Listening、Speaking 和 Writing 的初始证据；未评估的能力不会被推断为已掌握。</p><button className="focus-button" type="button" onClick={() => onNavigate('assessment')}>进入初始能力评估 →</button></section>
-    <section className="learn-skill-grid" aria-label="IELTS 四项技能">
+    <section id="free-study" className="learn-skill-grid" aria-label="IELTS 四项技能">
       {skills.map(skill => <SkillCard key={skill.id} skill={skill} onNavigate={onNavigate} />)}
     </section>
+    <AdaptiveStudyPanel onNavigate={onNavigate} />
     <ExamGoalSettings />
   </div>;
 }
