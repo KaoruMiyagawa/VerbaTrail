@@ -96,4 +96,5 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     """Return cached application settings instance."""
-    return Settings()
+    from app.model_provider.local_config import effective_settings
+    return effective_settings(Settings())

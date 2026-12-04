@@ -23,8 +23,10 @@ from app.api.v1.assessment_listening import router as assessment_listening_route
 from app.api.v1.assessment_speaking import router as assessment_speaking_router
 from app.api.v1.assessment_writing import router as assessment_writing_router
 from app.api.v1.reading_practice import router as reading_practice_router
+from app.api.v1.model_settings import router as model_settings_router
 
 api_v1_router = APIRouter()
+api_v1_router.include_router(model_settings_router)
 api_v1_router.include_router(adaptive_study_router)
 api_v1_router.include_router(daily_study_router)
 api_v1_router.include_router(assessment_runs_router)
