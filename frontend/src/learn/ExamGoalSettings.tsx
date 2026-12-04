@@ -22,7 +22,10 @@ function BandGoal({ label, value, disabled, onChange }: {
   </label>;
 }
 
-export function ExamGoalSettings({ onSelectionSaved }: { onSelectionSaved?: () => void }) {
+export function ExamGoalSettings({ onSelectionSaved, onProfileSaved }: {
+  onSelectionSaved?: () => void;
+  onProfileSaved?: (profile: ExamPreparationProfile) => void;
+}) {
   const [catalog, setCatalog] = useState<ExamCatalogEntry[]>([]);
   const [profile, setProfile] = useState<ExamPreparationProfile | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -50,14 +53,16 @@ export function ExamGoalSettings({ onSelectionSaved }: { onSelectionSaved?: () =
     setSaving(true);
     setError('');
     try {
-      setProfile(await saveExamProfile({
+      const saved = await saveExamProfile({
         exam_variant: profile.exam_variant,
         target_overall_band: profile.target_overall_band ?? undefined,
         target_skill_bands: profile.target_skill_bands ?? undefined,
         exam_date: profile.exam_date,
         ...update,
-      }, learnerId));
+      }, learnerId);
+      setProfile(saved);
       if (update.exam_variant) onSelectionSaved?.();
+      onProfileSaved?.(saved);
     } catch (cause) {
       setError(cause instanceof ApiClientError ? cause.message : '保存失败，请重试。');
     } finally {

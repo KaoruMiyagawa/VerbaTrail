@@ -8,6 +8,12 @@ const { installSpeakingHandlers } = require('./speaking.cjs');
 
 const NAME = 'VerbaTrail';
 const APP_ID = 'VerbaTrail.Desktop';
+const DISCOVER_SOURCE_HOSTS = new Set([
+  'doi.org', 'gem-report-2023.unesco.org', 'www.oecd.org', 'www.ipcc.ch',
+  'unhabitat.org', 'www.who.int', 'www.unep.org',
+  'ielts.org', 'takeielts.britishcouncil.org', 'www.cambridgeenglish.org', 'www.unesco.org',
+  'pmc.ncbi.nlm.nih.gov', 'arxiv.org', 'search.crossref.org', 'www.crossref.org',
+]);
 const frontend = join(__dirname, '..');
 const project = join(frontend, '..');
 const icon = join(frontend, 'public', 'brand', 'verbatrail.ico');
@@ -186,7 +192,17 @@ async function openWindow() {
     });
     if (choice === 1) event.preventDefault();
   });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const contents = window.webContents;
+  contents.setWindowOpenHandler(({ url }) => {
+    const page = URL.parse(contents.getURL());
+    const target = URL.parse(url);
+    if (page?.origin === origin && ['/discover', '/mobile-preview'].includes(page.pathname)
+        && target?.protocol === 'https:' && !target.username && !target.password && !target.port
+        && DISCOVER_SOURCE_HOSTS.has(target.hostname)) {
+      void shell.openExternal(target.href).catch(error => console.error('Cannot open Discover source:', error.message));
+    }
+    return { action: 'deny' };
+  });
   window.once('ready-to-show', () => window.show());
   await window.loadURL(origin);
 }

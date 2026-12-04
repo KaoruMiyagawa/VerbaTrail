@@ -100,12 +100,12 @@ function WritingHeader({ onNavigate, notice }: { onNavigate: Navigate; notice?: 
   return <>
     <button className="focus-button-quiet learn-back-link" onClick={() => onNavigate('home')}>← 返回 Learn</button>
     <header className="focus-page-header">
-      <p className="focus-eyebrow">IELTS WRITING · TASK 2</p>
+      <p className="focus-eyebrow">IELTS WRITING</p>
       <h1 className="focus-page-title" data-workspace-heading tabIndex={-1}>Writing · 写作</h1>
     </header>
     <section className="focus-card writing-task" aria-labelledby="guided-writing-title">
       <h2 id="guided-writing-title">写作诊断与专项练习</h2>
-      <p>提交一篇原创 Task 2 作文后，可查看原文引用、回答追问、练习修订，再用新题检验本次练习。</p>
+      <p>选一张 Academic Task 1 图表或一道 Task 2 议论文。提交后看原文讲解、回答追问，再修订和练新题。</p>
       <button className="focus-button" onClick={() => onNavigate('writing-assessment')}>开始或继续引导写作</button>
       {notice && <p className="focus-notice warning" role="alert">{notice}</p>}
       <p>引导写作使用已有的初始评估记录。自由练习按题目保存草稿和提交历史。</p>

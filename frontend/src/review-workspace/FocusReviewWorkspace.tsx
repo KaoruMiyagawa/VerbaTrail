@@ -11,6 +11,7 @@ import { MatchingHeadingsQuestion, MatchingHeadingsResult } from '../learning-wo
 import { headingGroup, readHeadingDraft, storeHeadingDraft, validHeadingSelections } from '../learning-workspace/matchingHeadings';
 import { restoreAttemptPayload, SingleFlightGate } from '../learning-workspace/learningFlow';
 import type { WorkspaceId } from '../app-shell/navigation';
+import { MobileSegment } from '../app-shell/MobileSegment';
 import { IndependentReview, localTransferSignals, REVIEW_SKILLS, REVIEW_STATES } from './IndependentReview';
 
 const LEARNER_ID = 'default_learner';
@@ -89,6 +90,7 @@ export const FocusReviewWorkspace: React.FC<{
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [view, setView] = useState<'pending' | 'history'>('pending');
   const submitGate = useRef(new SingleFlightGate());
 
   const activeReviewId = activeReview?.id ?? null;
@@ -257,13 +259,27 @@ export const FocusReviewWorkspace: React.FC<{
     onNavigateWorkspace('diagnosis');
   };
 
-  return <div className="focus-page focus-review-page">
+  const dueCount = orderedPending.filter(item => item.is_due && !item.question_unavailable).length;
+  const nextReview = orderedPending.find(item => !item.is_due);
+  const completed = completedResource.state.status === 'success'
+    ? [...completedResource.state.data].reverse() : [];
+
+  return <div className="focus-page focus-review-page study-journal" data-journal-view={view}>
     <div className="focus-page-content">
       <header className="focus-page-header">
         <div className="focus-eyebrow">间隔复习</div>
-        <h1 className="focus-page-title">用一次新的作答，检查理解是否还在。</h1>
+        <h1 className="focus-page-title" data-workspace-heading tabIndex={-1}>
+          <span className="journal-desktop-title">用一次新的作答，检查理解是否还在。</span>
+          <span className="journal-mobile-title">复习</span>
+        </h1>
         <p className="focus-page-subtitle">任务时间和到期状态来自服务端。完成复习需要回答服务端派发的新题。</p>
       </header>
+
+      {pendingResource.state.status === 'success' && <section className="journal-summary" aria-label="复习安排">
+        <div><p>今日可复习</p><strong>{dueCount}<span> 项</span></strong></div>
+        <p>{nextReview ? <>下一项安排在<br /><time dateTime={nextReview.scheduled_for}>{formatDate(nextReview.scheduled_for)}</time></>
+          : dueCount ? '用新题检验之前学过的内容。' : '没有到期的任务。'}</p>
+      </section>}
 
       {error && <div role="alert" className="focus-notice danger">{error}<button className="focus-button-quiet" onClick={() => void recoverActiveReview()}>重新读取服务端状态</button></div>}
       {info && <div role="status" className="focus-notice info">{info}</div>}
@@ -327,11 +343,16 @@ export const FocusReviewWorkspace: React.FC<{
         {result && activeReview.status === 'completed' && <details className="focus-disclosure"><summary>查看本次复习依据</summary><div className="focus-disclosure-content">服务端作答记录 <code>{result.attempt_id}</code> · 结果由当前复习题的评价生成。</div></details>}
       </section>}
 
-      <section className="focus-page-section">
-        <div className="focus-review-section-heading"><div><h2>今日待复习</h2><p>到期状态由服务端计算，列表同时显示后续计划。</p></div><span className="focus-review-count">{pendingResource.state.status === 'success' ? orderedPending.filter(item => item.is_due && !item.question_unavailable).length : '—'} 项</span></div>
+      <MobileSegment name="复习视图" options={[{ id: 'pending', label: '待复习' }, { id: 'history', label: '已完成' }]}
+        value={view} onChange={setView} />
+      <section className="focus-page-section journal-panel review-pending">
+        <div className="focus-review-section-heading"><div><h2>复习安排</h2><p>到期状态由服务端计算，列表同时显示后续计划。</p></div><span className="focus-review-count">{pendingResource.state.status === 'success' ? dueCount : '—'} 项</span></div>
         {pendingResource.state.status === 'loading' && <div role="status" className="focus-notice neutral">正在读取服务端复习任务…</div>}
         {pendingResource.state.status === 'error' && <div role="alert" className="focus-notice danger">复习任务读取失败。真实模式不会替换为演示记录。<button className="focus-button-quiet" onClick={() => void pendingResource.retry()}>重试</button></div>}
-        {pendingResource.state.status === 'success' && orderedPending.length === 0 && <div className="focus-empty">目前没有待复习任务。新的计划会在服务端获得有效学习证据后生成。</div>}
+        {pendingResource.state.status === 'success' && orderedPending.length === 0 && <div className="focus-empty journal-empty">
+          <strong>目前没有待复习任务</strong><p>完成有独立迁移证据的练习后，可以回来查看复习安排。</p>
+          <button type="button" className="focus-button-quiet" onClick={() => onNavigateWorkspace('agent-study')}>打开 Agent 学习</button>
+        </div>}
         {pendingResource.state.status === 'success' && orderedPending.length > 0 && <div className="focus-review-list">
           {orderedPending.map((item) => <article key={item.id} className="focus-review-row">
             <div className="focus-review-row-copy">
@@ -349,16 +370,21 @@ export const FocusReviewWorkspace: React.FC<{
           </article>)}
         </div>}
       </section>
-      {completedResource.state.status === 'success' && completedResource.state.data.some(item => item.training_evidence?.length) &&
-        <section className="focus-page-section">
+      <section className={`focus-page-section journal-panel review-history${completed.length ? '' : ' journal-mobile-only'}`}>
           <h2>复习历史</h2>
-          {[...completedResource.state.data].reverse().filter(item => item.training_evidence?.length).map(item =>
+          {completedResource.state.status === 'loading' && <p role="status">正在读取复习记录…</p>}
+          {completedResource.state.status === 'error' && <div role="alert">暂时无法读取复习记录。<button type="button" className="focus-button-quiet" onClick={() => void completedResource.retry()}>重试</button></div>}
+          {completedResource.state.status === 'success' && !completed.length && <p className="focus-empty journal-empty">完成的复习会出现在这里。</p>}
+          {completed.map(item =>
             <div className="focus-review-row" key={item.id}>
-              <div>{REVIEW_SKILLS[item.skill ?? '']} · {item.competency_label}<p>{REVIEW_STATES[item.review_state ?? '']} · {formatDate(item.completed_at)}</p></div>
+              <div>{item.skill && REVIEW_SKILLS[item.skill] ? REVIEW_SKILLS[item.skill] + ' · ' : ''}
+                {item.competency_label ?? item.topic_title}
+                <p>{REVIEW_STATES[item.review_state ?? ''] ?? '已完成'} · {formatDate(item.completed_at ?? item.submitted_at)}</p>
+              </div>
               <button className="focus-button-quiet" onClick={() => applyReview(item)}>查看结果</button>
             </div>)}
-        </section>}
-      <div className="focus-actions"><button className="focus-button-quiet" onClick={() => onNavigateWorkspace('profile')}>查看学习档案</button><button className="focus-button-quiet" onClick={() => onNavigateWorkspace('home')}>返回首页</button></div>
+        </section>
+      <div className="focus-actions journal-footer"><button className="focus-button-quiet" onClick={() => onNavigateWorkspace('profile')}>查看学习档案</button><button className="focus-button-quiet" onClick={() => onNavigateWorkspace('home')}>返回首页</button></div>
     </div>
   </div>;
 };

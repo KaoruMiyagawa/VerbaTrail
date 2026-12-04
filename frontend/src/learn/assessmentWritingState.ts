@@ -109,3 +109,6 @@ export function observeSubmittedParagraphs(
   add(cursor, body.length);
   return observations;
 }
+export function writingLessonViewKey(stage: 'diagnostic' | 'transfer', learner: string, runId: string) {
+  return `assessment:writing-${stage}:view:${encodeURIComponent(learner)}:${encodeURIComponent(runId)}`;
+}

@@ -5,7 +5,9 @@ import {
 } from '../api/writingDiagnostic';
 import { ApiClientError } from '../api/client';
 import { WritingPracticePanel } from './WritingPracticePanel';
+import { ChartFeedback } from './WritingChart';
 import { readWritingBuffer, writeWritingBuffer, writingBufferIsPersistent } from './writingRecoveryStorage';
+import { writingLessonViewKey } from './assessmentWritingState';
 
 const statuses = {
   candidate: '待验证', supported: '暂获支持', lowered: '已削弱',
@@ -49,8 +51,16 @@ interface DiagnosticProps {
 }
 
 export function WritingDiagnosticPanel(props: DiagnosticProps) {
-  const [open, setOpen] = useState(false);
-  return <section className="focus-card assessment-writing-diagnostic">
+  const [assigned] = useState(() => {
+    try { return sessionStorage.getItem(writingLessonViewKey('diagnostic', props.learner, props.runId)) === 'open'; }
+    catch { return false; }
+  });
+  const [open, setOpen] = useState(assigned);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (assigned) panel.current?.scrollIntoView({ block: 'start' });
+  }, [assigned]);
+  return <section ref={panel} className="focus-card assessment-writing-diagnostic">
     <h2>Writing 诊断与追问</h2>
     <p>原文引用可复核。诊断假设供追问和修订参考，当前没有已验证的能力结论。</p>
     {open ? <DiagnosticSession {...props} />
@@ -196,11 +206,13 @@ function DiagnosticSession({ runId, learner, submissionId, onOpenTransfer }: Dia
     {error && <p className="focus-notice warning" role="alert">{error}</p>}
     {!storageAvailable && <p role="alert">浏览器未能持久保存恢复副本。刷新或关闭页面前请先复制未提交的回答。</p>}
     {session && <>
+      {session.chart_check ? <ChartFeedback check={session.chart_check} /> : <>
       <p>模型预算占用 · {session.tokens_charged} / {session.token_budget} tokens
         · 模型已报告 {session.tokens_reported}
         {session.tokens_pending_reservation > 0 && ` · 待确认预留 ${session.tokens_pending_reservation}`}
       </p>
       {!session.model_available && <p>模型调用未开启或模型不可用，可使用本地追问。</p>}
+      </>}
       {canAct && session.model_available && !intent && <label className="assessment-writing-model-consent">
         <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
         允许向已配置模型发送本次正式作文{session.state === 'awaiting_answer' ? '及本次追问回答' : ''}，生成候选诊断
@@ -239,7 +251,7 @@ function DiagnosticSession({ runId, learner, submissionId, onOpenTransfer }: Dia
             maxLength={session.max_answer_characters} readOnly={busy || !!intent}
             onChange={event => { if (!gate.current && !pending.current) editAnswer(event.target.value); }} />
           <button type="submit" className="focus-button" disabled={busy || (!intent && !draft.trim())}>
-            {intent ? '重试保存回答' : '保存回答并更新假设'}
+            {intent ? '重试保存回答' : session.chart_check ? '保存追问回答' : '保存回答并更新假设'}
           </button>
         </form>}
       </section>}

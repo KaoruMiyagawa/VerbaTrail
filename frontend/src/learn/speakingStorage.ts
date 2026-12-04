@@ -1,5 +1,5 @@
-import type { SpeakingMetadata } from '../api/speaking';
-import type { TrainingTake, TutorRecord } from './speakingTutorModel';
+import type { SpeakingMetadata, SpeakingPrompt } from '../api/speaking';
+import { SPEAKING_TUTOR_VERSION, type TrainingTake, type TutorRecord } from './speakingTutorModel';
 import { promptKey, recordingPromptKey, type SpeakingRun } from './speakingPractice';
 
 export interface LocalRecording {
@@ -111,6 +111,25 @@ export async function deleteRecording(id: string) {
 export const listSpeakingTutorials = async (learner: string) =>
   (await transaction<TutorRecord[]>('readonly', store => store.getAll(), TUTOR))
     .filter(item => item.learnerId === learner);
+
+export async function openSpeakingTutorial(item: LocalRecording, prompt?: SpeakingPrompt) {
+  const metadata = item.metadata;
+  const entries = await listSpeakingTutorials(metadata.learner_id);
+  const existing = entries.find(entry => entry.recordingId === metadata.recording_id &&
+    entry.version === SPEAKING_TUTOR_VERSION && entry.promptVersion === metadata.prompt_version);
+  if (existing) return existing;
+  if (!prompt || promptKey(prompt) !== recordingPromptKey(metadata)) throw new Error('口语题目版本当前不可用。');
+  const record: TutorRecord = {
+    recordingId: metadata.recording_id, learnerId: metadata.learner_id, version: SPEAKING_TUTOR_VERSION, revision: 1,
+    promptVersion: prompt.version, prompt: {
+      id: prompt.id, text: prompt.text, kind: prompt.kind, part: prompt.part, topic: prompt.topic,
+      cues: prompt.cue_points, discussionFocus: prompt.discussion_focus,
+    },
+    initial: {},
+  };
+  await saveSpeakingTutorial(record);
+  return record;
+}
 
 type ReviewRecording = { learnerId: string; reviewId: string; take: TrainingTake };
 export const getReviewRecording = (learnerId: string, reviewId: string) =>

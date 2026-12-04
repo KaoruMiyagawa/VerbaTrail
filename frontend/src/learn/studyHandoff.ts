@@ -1,7 +1,9 @@
 import { getSpeakingPrompts } from '../api/speaking';
 import type { SpeakingStage, SpeakingState, StudyPlan } from '../api/studyAgent';
-import { listRecordings, listSpeakingRuns, listSpeakingTutorials, saveSpeakingRun } from './speakingStorage';
+import { writingLessonViewKey } from './assessmentWritingState';
+import { listRecordings, listSpeakingRuns, listSpeakingTutorials, openSpeakingTutorial, saveSpeakingRun } from './speakingStorage';
 import { SPEAKING_RUN_VERSION } from './speakingPractice';
+import { SPEAKING_TUTOR_VERSION } from './speakingTutorModel';
 
 export const STUDY_LEARNER = 'default_learner';
 export const ACTIVE_STUDY = 'verbatrail.adaptive-study.active';
@@ -11,16 +13,23 @@ export const OPEN_STUDY = 'verbatrail.adaptive-study.open';
 export async function studySpeakingState(): Promise<SpeakingState[]> {
   const [recordings, tutorials] = await Promise.all([listRecordings(STUDY_LEARNER), listSpeakingTutorials(STUDY_LEARNER)]);
   const audio = new Map(recordings.filter(row => row.blob.size && !row.pending)
+    .sort((a, b) => b.metadata.recorded_at.localeCompare(a.metadata.recorded_at))
     .map(row => [row.metadata.recording_id, row.metadata]));
-  return tutorials.slice(-250).map(record => {
-    const source = audio.get(record.recordingId);
-    let stage: SpeakingStage = 'missing';
-    if (source && source.prompt_id === record.prompt.id && source.prompt_version === record.promptVersion) {
-      stage = !record.initial.review || record.initial.review.partial ? 'review' : !record.probe ? 'diagnose' :
+  const lessons = new Map(tutorials.filter(row => row.version === SPEAKING_TUTOR_VERSION)
+    .map(row => [row.recordingId, row]));
+  const ids = new Set([...audio.keys(), ...lessons.keys()]);
+  return Array.from(ids).slice(0, 250).map(recording_id => {
+    const source = audio.get(recording_id);
+    const record = lessons.get(recording_id);
+    let stage: SpeakingStage = 'review';
+    if (!source || (record && (source.prompt_id !== record.prompt.id || source.prompt_version !== record.promptVersion))) {
+      stage = 'missing';
+    } else if (record?.initial.review && !record.initial.review.partial) {
+      stage = !record.probe ? 'diagnose' :
         !record.rehearsal?.transcript.review || record.rehearsal.transcript.review.partial ? 'practice' :
         !record.transfer?.take?.transcript.review || record.transfer.take.transcript.review.partial ? 'transfer' : 'finished';
     }
-    return { recording_id: record.recordingId, stage };
+    return { recording_id, stage };
   });
 }
 
@@ -48,6 +57,15 @@ export async function openStudyTask(plan: StudyPlan) {
       if (!task.run_id) throw new Error('缺少引导写作记录。');
       localStorage.setItem('assessment:selected:' + STUDY_LEARNER, task.run_id);
       localStorage.setItem('assessment:skill:' + STUDY_LEARNER, task.skill ?? 'writing');
+      if (task.workspace === 'writing-assessment') {
+        const action = plan.candidates.find(item => item.id === plan.action_id)?.action;
+        const diagnostic = writingLessonViewKey('diagnostic', STUDY_LEARNER, task.run_id);
+        const transfer = writingLessonViewKey('transfer', STUDY_LEARNER, task.run_id);
+        if (action === 'diagnose' || action === 'practice') sessionStorage.setItem(diagnostic, 'open');
+        else sessionStorage.removeItem(diagnostic);
+        if (action === 'transfer') sessionStorage.setItem(transfer, 'open');
+        else sessionStorage.removeItem(transfer);
+      }
       break;
     case 'review':
       if (!task.review_id) throw new Error('缺少复习记录。');
@@ -60,6 +78,16 @@ export async function openStudyTask(plan: StudyPlan) {
       break;
     case 'speaking':
       if (task.recording_id) {
+        const recording = (await listRecordings(STUDY_LEARNER)).find(row =>
+          row.metadata.recording_id === task.recording_id && !row.pending && row.blob.size);
+        if (!recording) throw new Error('找不到这次练习的本机录音。');
+        const existing = (await listSpeakingTutorials(STUDY_LEARNER)).some(row =>
+          row.recordingId === task.recording_id && row.version === SPEAKING_TUTOR_VERSION);
+        if (!existing) {
+          const { prompt_id, prompt_version } = recording.metadata;
+          const prompt = (await getSpeakingPrompts()).find(row => row.id === prompt_id && row.version === prompt_version);
+          await openSpeakingTutorial(recording, prompt);
+        }
         localStorage.setItem('verbatrail.speaking.active-tutorial.v1', task.recording_id);
       } else {
         const id = task.assignment_id;

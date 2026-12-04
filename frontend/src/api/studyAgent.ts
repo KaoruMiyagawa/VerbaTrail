@@ -9,6 +9,12 @@ export type StudyCandidate = {
   id: string; skill: StudySkill; action: 'collect_evidence' | 'diagnose' | 'practice' | 'transfer' | 'review';
   title: string; reason: string; minutes: number; target: string | null; evidence: string[];
   evidence_notes: Record<string, string>;
+  goal_reason?: string | null;
+  source?: { format?: string };
+};
+export type StudyResult = {
+  outcome: string; reference?: string; summary: string;
+  teaching?: { observation: string; explanation?: string | null; quote?: string | null };
 };
 export type StudyExecution = { workspace: WorkspaceId } & Record<string, string | undefined>;
 export type StudyPlan = {
@@ -16,7 +22,7 @@ export type StudyPlan = {
   minutes: number; allow_model: boolean; mode: 'rules' | 'model'; reason: string;
   candidates: StudyCandidate[]; selected_id: string | null; action_id: string | null;
   execution: StudyExecution | null;
-  result: { outcome: string; reference?: string; summary: string } | null;
+  result: StudyResult | null;
   model_audit: { fallback?: string; daily_limit?: number; reported_tokens?: number; criterion?: string };
   charged_tokens: number;
 };

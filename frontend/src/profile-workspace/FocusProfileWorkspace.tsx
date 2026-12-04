@@ -6,6 +6,7 @@ import type { KnowledgeState, LearningHistoryEvent, ReviewItem } from '../api/ty
 import { evidenceValidityLabel, learnerEvidenceValidityReason } from '../evidenceValidity';
 import { useApiResource } from '../learning-workspace/useApiResource';
 import type { WorkspaceId } from '../app-shell/navigation';
+import { MobileSegment } from '../app-shell/MobileSegment';
 
 const LEARNER_ID = 'default_learner';
 
@@ -44,6 +45,7 @@ export const FocusProfileWorkspace: React.FC<{
 }> = ({ onNavigateWorkspace }) => {
   const [revalidationBusy, setRevalidationBusy] = useState<string | null>(null);
   const [revalidationNotice, setRevalidationNotice] = useState<string | null>(null);
+  const [view, setView] = useState<'progress' | 'records'>('progress');
   const loadStates = useCallback((signal: AbortSignal) => listKnowledgeStates(LEARNER_ID, signal), []);
   const loadHistory = useCallback((signal: AbortSignal) => listLearningHistory(LEARNER_ID, 100, signal), []);
   const loadPending = useCallback((signal: AbortSignal) => listReviews({ learner_id: LEARNER_ID, status: 'pending' }, signal), []);
@@ -96,22 +98,36 @@ export const FocusProfileWorkspace: React.FC<{
       void history.retry();
     }
   };
-  return <div className="focus-page focus-profile-page">
+  return <div className="focus-page focus-profile-page study-journal" data-journal-view={view}>
     <div className="focus-page-content">
       <header className="focus-page-header">
         <div className="focus-eyebrow">YOUR LEARNING RECORD · REAL API</div>
-        <h1 className="focus-page-title">看见哪些理解经过了验证，也看见还缺什么证据。</h1>
+        <h1 className="focus-page-title" data-workspace-heading tabIndex={-1}>
+          <span className="journal-desktop-title">看见哪些理解经过了验证，也看见还缺什么证据。</span>
+          <span className="journal-mobile-title">学习档案</span>
+        </h1>
         <p className="focus-page-subtitle">当前迁移通过与长期保持是不同证据。一次延迟复习通过，也不能证明永久掌握。</p>
       </header>
       {revalidationNotice && <div className="focus-notice neutral" role="status">{revalidationNotice}</div>}
 
+      {(states.state.status === 'success' || history.state.status === 'success') && <section className="journal-summary profile-summary" aria-label="学习记录一览">
+        <div><p>知识点记录</p><strong>{states.state.status === 'success' ? states.state.data.length : '—'}<span> 个</span></strong></div>
+        <div><p>近期学习活动</p><strong>{history.state.status === 'success' ? allEvents.length : '—'}<span> 条</span></strong></div>
+      </section>}
+      <MobileSegment name="档案视图" options={[{ id: 'progress', label: '学习进展' }, { id: 'records', label: '活动记录' }]}
+        value={view} onChange={setView} />
+
+      <div className="profile-progress">
       <LearnerOverview learnerId={LEARNER_ID} />
 
-      <section className="focus-page-section" aria-labelledby="knowledge-record-title">
+      <section className="focus-page-section journal-panel" aria-labelledby="knowledge-record-title">
         <div className="focus-review-section-heading"><div><h2 id="knowledge-record-title">知识点进展</h2><p>状态、保持记录和复习安排来自服务端。</p></div></div>
         <HistoryNotice state={states.state} retry={() => void states.retry()} />
         <HistoryNotice state={reviews.state} retry={() => void reviews.retry()} />
-        {states.state.status === 'success' && states.state.data.length === 0 && <div className="focus-empty">还没有知识点进展记录。完成一次学习与独立迁移后，这里会显示真实证据。</div>}
+        {states.state.status === 'success' && states.state.data.length === 0 && <div className="focus-empty journal-empty">
+          <strong>还没有知识点记录</strong><p>完成练习和独立迁移后，可以在这里回看。</p>
+          <button type="button" className="focus-button-quiet" onClick={() => onNavigateWorkspace('discover')}>浏览练习</button>
+        </div>}
         {states.state.status === 'success' && states.state.data.length > 0 && <div className="focus-profile-list">
           {states.state.data.map((item) => {
             const transfer = transferByTopic.get(item.topic_id);
@@ -138,11 +154,12 @@ export const FocusProfileWorkspace: React.FC<{
           })}
         </div>}
       </section>
+      </div>
 
-      <section className="focus-page-section" aria-labelledby="history-title">
+      <section className="focus-page-section journal-panel profile-records" aria-labelledby="history-title">
         <div className="focus-review-section-heading"><div><h2 id="history-title">学习历史</h2><p>按时间记录作答、诊断、迁移验证和复习。原始答案和内部评分规则不会显示。</p></div></div>
         <HistoryNotice state={history.state} retry={() => void history.retry()} />
-        {history.state.status === 'success' && allEvents.length === 0 && <div className="focus-empty">还没有可展示的学习历史。</div>}
+        {history.state.status === 'success' && allEvents.length === 0 && <div className="focus-empty journal-empty">练习、诊断和复习完成后，记录会出现在这里。</div>}
         {history.state.status === 'success' && allEvents.length > 0 && <ol className="focus-timeline">
           {allEvents.map((event) => <li className="focus-timeline-item" key={event.id}>
             <span className="focus-timeline-dot" aria-hidden="true" />
@@ -154,7 +171,7 @@ export const FocusProfileWorkspace: React.FC<{
           </li>)}
         </ol>}
       </section>
-      <div className="focus-actions"><button className="focus-button" onClick={() => onNavigateWorkspace('review')}>前往复习中心</button><button className="focus-button-quiet" onClick={() => onNavigateWorkspace('home')}>返回首页</button></div>
+      <div className="focus-actions journal-footer"><button className="focus-button" onClick={() => onNavigateWorkspace('review')}>前往复习中心</button><button className="focus-button-quiet" onClick={() => onNavigateWorkspace('home')}>返回首页</button></div>
     </div>
   </div>;
 };

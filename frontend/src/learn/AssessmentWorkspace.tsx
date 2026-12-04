@@ -70,7 +70,7 @@ export function AssessmentWorkspace({onNavigate,writingOnly=false}:{onNavigate:(
    {writingOnly ? '← 返回 Writing' : '← 返回 Learn'}
  </button>
  <header className="focus-page-header">
-   <p className="focus-eyebrow">{writingOnly ? 'WRITING · TASK 2' : 'INITIAL ASSESSMENT'}</p>
+   <p className="focus-eyebrow">{writingOnly ? 'WRITING · TASK 1 & TASK 2' : 'INITIAL ASSESSMENT'}</p>
    <h1 data-workspace-heading tabIndex={-1}>{writingOnly ? '引导写作' : '初始能力评估'}</h1>
    <p>{writingOnly ? '选择已有记录继续，或新建记录开始写作。提交后可继续原文诊断、专项修订和独立新题。'
      : '逐步收集四科的学习证据，无需一次完成。'}</p>

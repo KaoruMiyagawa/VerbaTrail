@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { WritingChart } from './writingCharts';
 
 export type AssessmentRun = { run_id: string; assessment_version: string; created_at: string; updated_at: string; tasks: {skill_id: string; status: string; content_title?: string | null}[] };
 export type ReadingQuestion = {question_id: string; prompt: string; options: string[]; answer?: string; correct_answer?: string; explanation?: string; is_correct?: boolean; evidence_validity?: string};
@@ -42,6 +43,7 @@ export interface SpeakingAssessment {
   limitations: string[];
 }
 export interface AssessmentWritingPrompt {
+  chart?: WritingChart;
   title?: string;
   checklist?: string[];
   task_id: string;

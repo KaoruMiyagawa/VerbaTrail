@@ -5,8 +5,8 @@ import {
 } from '../api/speaking';
 import type { WorkspaceId } from '../app-shell/navigation';
 import {
-  deleteRecording, listRecordings, listSpeakingRuns, listSpeakingTutorials,
-  saveRecording, saveSpeakingRun, saveSpeakingTutorial, type LocalRecording,
+  deleteRecording, listRecordings, listSpeakingRuns, listSpeakingTutorials, openSpeakingTutorial,
+  saveRecording, saveSpeakingRun, type LocalRecording,
 } from './speakingStorage';
 import { SPEAKING_TUTOR_VERSION, type SpeakingTake, type TutorRecord } from './speakingTutorModel';
 import {
@@ -132,23 +132,10 @@ export function SpeakingWorkspace({ onNavigate }: { onNavigate: (workspace: Work
     const id = item.metadata.recording_id;
     try {
       await write(async () => {
-        const entries = await listSpeakingTutorials(LEARNER);
-        let tutor = entries.find(entry => entry.recordingId === id && entry.version === SPEAKING_TUTOR_VERSION);
-        if (!tutor) {
-          const key = recordingPromptKey(item.metadata);
-          const prompt = source ?? (activeRun?.steps.find(step => step.recordingId === id)?.prompt
-            ?? catalogue.find(row => promptKey(row) === key));
-          if (!prompt || promptKey(prompt) !== key) throw new Error('Missing authored question version');
-          tutor = {
-            recordingId: id, learnerId: LEARNER, version: SPEAKING_TUTOR_VERSION, revision: 1,
-            promptVersion: prompt.version, prompt: {
-              id: prompt.id, text: prompt.text, kind: prompt.kind, part: prompt.part, topic: prompt.topic,
-              cues: prompt.cue_points, discussionFocus: prompt.discussion_focus,
-            },
-            initial: {},
-          };
-          await saveSpeakingTutorial(tutor);
-        }
+        const key = recordingPromptKey(item.metadata);
+        const prompt = source ?? (activeRun?.steps.find(step => step.recordingId === id)?.prompt
+          ?? catalogue.find(row => promptKey(row) === key));
+        const tutor = await openSpeakingTutorial(item, prompt);
         replaceTutor(tutor);
         selectTutor(id);
         requestAnimationFrame(() => document.getElementById('speaking-tutor-title')?.scrollIntoView({ block: 'start' }));

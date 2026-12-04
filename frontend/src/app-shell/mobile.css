@@ -1,0 +1,652 @@
+html:has(.phone-preview) {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.phone-preview {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: 18px 14px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 38%, #34302a, #1a1917 74%);
+}
+
+.phone-preview-screen {
+  display: block;
+  box-sizing: border-box;
+  width: min(390px, 100%);
+  height: min(780px, 100%);
+  border: 1px solid #625442;
+  border-radius: 32px;
+  background: #121210;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, .33);
+}
+
+.mobile-navigation,
+.mobile-settings-entry,
+.mobile-home-title,
+.mobile-mode-settings,
+.daily-study-feature-meta,
+.daily-study-feature-title,
+.daily-study-mobile-controls {
+  display: none;
+}
+
+.model-settings-page {
+  max-width: 42rem;
+}
+
+.model-settings-card {
+  overflow-wrap: anywhere;
+}
+
+.model-settings-form {
+  display: grid;
+  gap: 14px;
+  margin-block: 20px;
+}
+
+.model-settings-form label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.model-settings-form input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid var(--focus-line);
+  border-radius: 9px;
+  background: var(--focus-canvas);
+  color: var(--focus-ink);
+  font: 400 16px/1.4 var(--focus-font-sans);
+}
+
+.model-settings-form .model-settings-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.model-settings-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--focus-blue);
+}
+
+.model-settings-budget {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.model-settings-form .focus-actions {
+  margin-top: 4px;
+}
+
+.daily-study-metrics span + span::before {
+  content: ' · ';
+}
+
+@media (max-width: 760px) {
+  html:has(.focus-app) {
+    min-width: 0;
+    scrollbar-width: none;
+    overscroll-behavior-y: none;
+    scroll-padding-bottom: 76px;
+  }
+
+  html:has(.focus-app)::-webkit-scrollbar {
+    display: none;
+  }
+
+  .focus-app {
+    --focus-mobile-anchor-offset: 1rem;
+    --mobile-paper: #f7f6ef;
+    --mobile-surface: #fffef9;
+    --mobile-ink: #21352d;
+    --mobile-meta: #53645b;
+    --mobile-line: #e4e5d9;
+    --mobile-tint: #e7eee5;
+    --mobile-feature: #22463b;
+    --mobile-accent: #2d6454;
+    --mobile-feature-text: #fcf9ee;
+    --mobile-feature-muted: #d6e2d2;
+    --mobile-cta: #f6f0dc;
+    --mobile-cta-hover: #eee4c7;
+    --mobile-cta-text: #23392f;
+    --mobile-ease: cubic-bezier(.23, 1, .32, 1);
+    background: var(--mobile-paper);
+    min-height: 100dvh;
+  }
+
+  html[data-theme="noir"] .focus-app {
+    --mobile-paper: #121210;
+    --mobile-surface: #1b1916;
+    --mobile-ink: #f5ecdc;
+    --mobile-meta: #c2b5a2;
+    --mobile-line: #42382b;
+    --mobile-tint: #302619;
+    --mobile-feature: #241c13;
+    --mobile-accent: #e1bc7b;
+    --mobile-feature-text: #f8eddb;
+    --mobile-feature-muted: #d4bd96;
+    --mobile-cta: #dfbc80;
+    --mobile-cta-hover: #f0d3a0;
+    --mobile-cta-text: #21180f;
+  }
+
+  .focus-app .focus-top-nav {
+    position: static;
+    border-bottom: 0;
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  .focus-app .focus-top-nav-inner {
+    min-height: 59px;
+    padding: max(8px, env(safe-area-inset-top)) 20px 4px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .focus-app .focus-product-nav,
+  .focus-app .focus-nav-links,
+  .focus-top-nav .focus-mode-switch,
+  .focus-top-nav .focus-health-dot,
+  .focus-top-nav .focus-theme-toggle > span:last-child {
+    display: none;
+  }
+
+  .focus-app .focus-theme-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--mobile-tint);
+  }
+
+  .focus-app .mobile-settings-entry {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--mobile-line);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--mobile-ink);
+    cursor: pointer;
+  }
+
+  .mobile-settings-entry svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .focus-top-nav .focus-theme-toggle > span:first-child {
+    color: var(--mobile-ink);
+    font-size: 18px;
+  }
+
+  .focus-app .focus-stage {
+    padding: 13px 20px calc(95px + env(safe-area-inset-bottom));
+  }
+
+  .focus-app .focus-learning-materials {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .focus-app .focus-nav-tools {
+    order: 2;
+  }
+
+  .mobile-navigation {
+    display: block;
+  }
+
+  .mobile-tab-bar {
+    position: fixed;
+    z-index: 25;
+    inset: auto 12px max(10px, env(safe-area-inset-bottom)) 12px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 4px 5px;
+    background: var(--mobile-surface);
+    border: 1px solid var(--mobile-line);
+    border-radius: 22px;
+    box-shadow: 0 5px 24px rgba(36, 58, 44, .12);
+  }
+
+  .mobile-tab-bar::before {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 5px;
+    width: calc((100% - 10px) / 5);
+    border-radius: 15px;
+    background: var(--mobile-tint);
+    transform: translateX(calc(var(--mobile-active-tab) * 100%));
+    transition: transform 230ms var(--mobile-ease), opacity 120ms ease-out;
+    pointer-events: none;
+    content: '';
+  }
+
+  .mobile-tab-bar[data-selected="false"]::before {
+    opacity: 0;
+    transform: none;
+  }
+
+  .mobile-tab {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 49px;
+    padding: 2px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--mobile-meta);
+    font: 500 11px/1.35 var(--focus-font-sans);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .mobile-tab-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 25px;
+    border-radius: 9px;
+  }
+
+  .mobile-tab-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .mobile-tab.active {
+    color: var(--mobile-accent);
+    font-weight: 700;
+  }
+
+  .focus-app :is(.mobile-tab, .mobile-settings-entry, .focus-theme-toggle, .focus-button, .focus-button-quiet,
+    .focus-button-secondary, .learn-skill-card, .discover-topics button, .discover-source a, .mobile-segment button, details > summary) {
+    touch-action: manipulation;
+    transition: transform 135ms var(--mobile-ease);
+  }
+
+  .focus-app :is(.mobile-tab, .mobile-settings-entry, .focus-theme-toggle, .focus-button, .focus-button-quiet,
+    .focus-button-secondary, .learn-skill-card, .discover-topics button, .discover-source a, .mobile-segment button, details > summary):active:not(:disabled) {
+    transform: scale(.97);
+  }
+
+  .focus-app .learn-home .verbatrail-home-hero {
+    margin: 0 0 19px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .learn-home .verbatrail-home-hero h1 {
+    margin: 0;
+    color: var(--mobile-ink);
+    font: 650 clamp(28px, 8vw, 35px)/1.2 var(--focus-font-sans);
+    letter-spacing: -.035em;
+  }
+
+  .mobile-home-title {
+    display: block;
+  }
+
+  .learn-home .verbatrail-home-hero::after,
+  .learn-home .verbatrail-home-hero p,
+  .desktop-home-title,
+  .desktop-home-settings {
+    display: none;
+  }
+
+  .learn-free-study {
+    margin-block: 26px 22px;
+  }
+
+  .learn-free-study > h2 {
+    margin: 0 0 12px;
+    color: var(--mobile-ink);
+    font-size: 17px;
+    font-weight: 650;
+  }
+
+  .learn-home .learn-skill-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .learn-home .learn-skill-card {
+    display: grid;
+    align-items: center;
+    min-width: 0;
+    min-height: 74px;
+    padding: 10px 3px;
+    border: 1px solid var(--mobile-line);
+    border-radius: 15px;
+    background: var(--mobile-surface);
+    box-shadow: none;
+  }
+
+  .learn-home .learn-skill-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 2px;
+    text-align: center;
+  }
+
+  .learn-home .learn-skill-card h2 {
+    grid-area: 2 / 1;
+    color: var(--mobile-meta);
+    font: 500 11px/1.4 var(--focus-font-sans);
+    letter-spacing: 0;
+  }
+
+  .learn-home .learn-skill-localized {
+    grid-area: 1 / 1;
+    color: var(--mobile-ink);
+    font-size: 16px;
+    font-weight: 650;
+  }
+
+  .learn-home .learn-skill-card p,
+  .learn-home .learn-skill-action,
+  .learn-home .learn-status-implemented {
+    display: none;
+  }
+
+  .learn-home .learn-skill-heading .focus-state-tag {
+    grid-area: 3 / 1;
+  }
+
+  .learn-home .daily-study-card {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .daily-study-heading {
+    display: none;
+  }
+
+  .daily-study-feature,
+  .daily-study-loading {
+    padding: 19px;
+    border-radius: 20px;
+    background: var(--mobile-feature);
+    color: var(--mobile-feature-text);
+    border: 1px solid color-mix(in srgb, var(--mobile-accent) 34%, transparent);
+  }
+
+  .daily-study-loading {
+    box-sizing: border-box;
+    min-height: 186px;
+    margin: 0;
+  }
+
+  .daily-study-feature-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--mobile-feature-muted);
+    font-size: 12px;
+    font-weight: 650;
+  }
+
+  .daily-study-feature-meta time {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+
+  .daily-study-feature-title {
+    display: block;
+    margin: 14px 0 17px;
+    overflow-wrap: anywhere;
+  }
+
+  .daily-study-feature-title p {
+    margin: 0 0 5px;
+    color: var(--mobile-feature-muted);
+    font-size: 12px;
+  }
+
+  .daily-study-feature-title h3 {
+    margin: 0;
+    font: 500 clamp(23px, 6vw, 28px)/1.18 var(--vt-serif);
+    letter-spacing: -.025em;
+  }
+
+  .daily-study-feature .focus-actions {
+    margin: 0;
+  }
+
+  .daily-study-feature .focus-button {
+    width: 100%;
+    border-color: transparent;
+    border-radius: 11px;
+    background: var(--mobile-cta);
+    color: var(--mobile-cta-text);
+    font-size: 14px;
+  }
+
+  .daily-study-feature .focus-button:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--mobile-cta-hover);
+  }
+
+  .daily-study-feature .daily-study-active {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .daily-study-active h3 {
+    display: none;
+  }
+
+  .daily-study-active p,
+  .daily-study-empty {
+    margin: 0 0 12px;
+    color: var(--mobile-feature-muted);
+    font-size: 13px;
+  }
+
+  .daily-study-empty {
+    margin: 12px 0 0;
+  }
+
+  .daily-study-active .focus-button-quiet {
+    margin-top: 4px;
+    color: var(--mobile-feature-muted);
+  }
+
+  .daily-study-progress {
+    margin-top: 16px;
+  }
+
+  .daily-study-card progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 5px;
+    margin: 8px 0 3px;
+    border: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--mobile-line);
+  }
+
+  .daily-study-card progress::-webkit-progress-bar { background: var(--mobile-line); }
+  .daily-study-card progress::-webkit-progress-value { background: var(--mobile-accent); }
+  .daily-study-card progress::-moz-progress-bar { background: var(--mobile-accent); }
+
+  .daily-study-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    justify-content: space-between;
+    margin: 0;
+    color: var(--mobile-meta);
+    font-size: 12px;
+  }
+
+  .daily-study-metrics span + span::before {
+    content: none;
+  }
+
+  .daily-study-card .focus-profile-topic {
+    padding: 12px 4px;
+    box-shadow: none;
+  }
+
+  .daily-study-mobile-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    color: var(--mobile-meta);
+    font-size: 13px;
+  }
+
+  .daily-study-card form,
+  .daily-study-card fieldset {
+    min-width: 0;
+  }
+
+  .daily-study-card input[type="number"] {
+    box-sizing: border-box;
+    width: 5rem;
+    min-height: 44px;
+    padding: 4px 8px;
+    border: 1px solid var(--focus-line);
+    border-radius: 8px;
+    font-size: 16px;
+  }
+
+  .learn-home button,
+  .model-settings-card button,
+  .model-settings-card summary,
+  .learn-home .focus-disclosure > summary {
+    min-height: 44px;
+  }
+
+  .model-settings-card summary,
+  .learn-home .focus-disclosure > summary {
+    align-content: center;
+  }
+
+  .model-settings-card .focus-actions > button {
+    flex: 1 1 100%;
+  }
+
+  .mobile-disclosure {
+    border-bottom: 1px solid var(--mobile-line);
+    color: var(--mobile-ink);
+  }
+
+  .mobile-disclosure > summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    list-style: none;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+
+  .mobile-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mobile-disclosure > summary::after {
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    content: '';
+  }
+
+  .mobile-disclosure[open] > summary::after {
+    transform: rotate(225deg);
+  }
+
+  .mobile-disclosure-content {
+    padding-bottom: 12px;
+  }
+
+  .mobile-mode-settings {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 18px;
+    padding-block: 12px;
+    border-top: 1px solid var(--mobile-line);
+  }
+
+  .mobile-mode-settings h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .mobile-mode-settings button {
+    min-height: 44px;
+  }
+
+  .model-settings-page .focus-page-header {
+    margin-bottom: 16px;
+  }
+
+  .model-settings-page .focus-page-title {
+    font: 650 28px/1.2 var(--focus-font-sans);
+    color: var(--mobile-ink);
+  }
+
+  .model-settings-page .model-settings-card {
+    border-color: var(--mobile-line);
+    background: var(--mobile-surface);
+    box-shadow: none;
+  }
+
+  .learn-home .exam-choice-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 360px) {
+  .mobile-tab {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .model-settings-budget {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

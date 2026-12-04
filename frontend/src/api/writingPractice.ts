@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
 import type { WritingAspect, WritingDiagnosticEvidence } from './writingDiagnostic';
+import type { ChartCheck, WritingChart } from './writingCharts';
 
 type Citation = { evidence_id: string; excerpt: string };
 interface CandidateComparison {
@@ -17,6 +18,7 @@ export interface WritingPractice {
     diagnostic_method: string;
     diagnostic_method_version: string;
     aspect: WritingAspect;
+    chart?: WritingChart | null;
     mode: 'exploratory';
     title: string;
     task_prompt: string;
@@ -41,6 +43,7 @@ export interface WritingPractice {
       method: 'deterministic_comparison' | 'structured_candidate';
       version: string;
       text_changed: boolean;
+      chart_check?: ChartCheck | null;
       observations: { metric: 'word_count' | 'code_point_count'; original: number; revision: number }[];
       changes: CandidateComparison[];
       hypothesis_evidence: {

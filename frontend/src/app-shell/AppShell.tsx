@@ -62,7 +62,7 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
             onClick={() => onSelectWorkspace('home')}
             aria-label="VerbaTrail · Learn"
           >
-            <span className="focus-brand-mark" aria-hidden="true">V</span>
+            <img className="focus-brand-mark" src="/brand/verbatrail-256.png" alt="" width={27} height={27} />
             <span>VerbaTrail</span>
           </button>
 
@@ -75,8 +75,14 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
             >
               <span lang="en">Learn</span>
             </button>
-            <span className="focus-product-planned"><span lang="en">Discover</span><small>规划中</small></span>
-            <span className="focus-product-planned"><span lang="en">Adapt</span><small>规划中</small></span>
+            <button type="button" className={`focus-nav-tab${activeWorkspace === 'discover' ? ' active' : ''}`}
+              aria-current={activeWorkspace === 'discover' ? 'page' : undefined} onClick={() => onSelectWorkspace('discover')}>
+              <span lang="en">Discover</span>
+            </button>
+            <button type="button" className={`focus-nav-tab${activeWorkspace === 'agent-study' ? ' active' : ''}`}
+              aria-current={activeWorkspace === 'agent-study' ? 'page' : undefined} onClick={() => onSelectWorkspace('agent-study')}>
+              Agent 学习
+            </button>
           </nav>
 
           <nav className="focus-nav-links" aria-label="学习工具">
@@ -97,6 +103,12 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
           </nav>
 
           <div className="focus-nav-tools">
+            <button type="button" className="mobile-settings-entry" aria-label="设置"
+              aria-current={activeWorkspace === 'model-settings' ? 'page' : undefined} onClick={() => onSelectWorkspace('model-settings')}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-7 2v4" />
+              </svg>
+            </button>
             <button type="button" className="focus-theme-toggle" onClick={toggleTheme} aria-label={`切换至${theme === 'premium' ? '曜黑香槟金' : '深海蓝暖纸白'}主题`} aria-pressed={theme === 'noir'} title={`当前：${theme === 'premium' ? 'Premium Academic' : 'Noir & Champagne'}；切换主题`}>
               <span aria-hidden="true">{theme === 'premium' ? '☾' : '☼'}</span><span>{theme === 'premium' ? '曜黑' : '暖白'}</span>
             </button>

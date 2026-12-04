@@ -15,7 +15,7 @@ function launch({ profile, port, linkedFile, failStartup = false, filesystem, da
   const app = new EventEmitter();
   const lines = new EventEmitter();
   const timers = new Map();
-  const log = { quits: 0, ends: 0, errors: [], force: [] };
+  const log = { quits: 0, ends: 0, errors: [], force: [], external: [] };
   let promptChoice = 0;
   const child = Object.assign(new EventEmitter(), { pid: 316, exitCode: null, signalCode: null });
   child.stdin = Object.assign(new EventEmitter(), { end: () => log.ends++ });
@@ -32,7 +32,10 @@ function launch({ profile, port, linkedFile, failStartup = false, filesystem, da
     constructor() {
       super();
       log.window = this;
-      this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
+      this.webContents = Object.assign(new EventEmitter(), {
+        getURL: () => log.pageUrl ?? log.url,
+        setWindowOpenHandler: handler => { log.openWindow = handler; },
+      });
     }
     setMenu() {}
     setAppDetails() {}
@@ -40,7 +43,7 @@ function launch({ profile, port, linkedFile, failStartup = false, filesystem, da
   }
   const mocked = {
     './speaking.cjs': { installSpeakingHandlers() {} },
-    electron: { app, BrowserWindow: Window,
+    electron: { app, BrowserWindow: Window, shell: { openExternal: async url => log.external.push(url) },
       dialog: { showMessageBoxSync: () => promptChoice, showErrorBox: (_title, message) => log.errors.push(message) },
       screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1000, height: 800 } }) } },
     './build.cjs': { output: defaultBuild, ensureDesktopBuild: async ({ outDir }) => {
@@ -91,6 +94,26 @@ test('ordinary launch retains the default database, port and build directory', a
   assert.equal(app.log.build, defaultBuild);
   assert.equal(app.log.spawn.env.DATABASE_URL, 'sqlite:///C:/profiles/VerbaTrail/desktop.sqlite3');
   assert.equal(app.log.url, 'http://127.0.0.1:18191');
+});
+
+test('Discover source links open in the system browser while other popup requests stay blocked', async () => {
+  const { officialResourceGroups } = await import('../src/learn/discoverSources.ts');
+  const app = launch();
+  app.start();
+  await tick();
+  const doi = 'https://doi.org/10.1234/reading';
+  assert.equal(app.log.openWindow({ url: doi }).action, 'deny');
+  app.log.pageUrl = app.log.url + '/discover';
+  assert.equal(app.log.openWindow({ url: doi }).action, 'deny');
+  const resourceUrls = officialResourceGroups.flatMap(group => group.sites.flatMap(site => [site.url, site.home]));
+  for (const url of resourceUrls) {
+    assert.equal(app.log.openWindow({ url }).action, 'deny');
+  }
+  app.log.openWindow({ url: 'http://doi.org/10.1234/reading' });
+  app.log.openWindow({ url: 'https://doi.org@example.invalid/10.1234/reading' });
+  app.log.openWindow({ url: 'https://ielts.org.example.invalid/' });
+  app.log.openWindow({ url: 'https://example.invalid/' });
+  assert.deepEqual(app.log.external, [doi, ...resourceUrls]);
 });
 
 test('daily backend can read existing model settings and isolated launch always disables them', async () => {

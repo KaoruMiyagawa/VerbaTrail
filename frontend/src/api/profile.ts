@@ -15,6 +15,11 @@ export function getProfileSummary(learnerId?: string, signal?: AbortSignal): Pro
   return apiRequest(`/api/v1/profile/summary${learnerQuery(learnerId)}`, { method: 'GET', signal });
 }
 
+export function getCheckInDays(learnerId: string, offsetMinutes: number, signal?: AbortSignal): Promise<string[]> {
+  const query = new URLSearchParams({ learner_id: learnerId, utc_offset_minutes: String(offsetMinutes) });
+  return apiRequest(`/api/v1/profile/check-in-days?${query}`, { signal });
+}
+
 export function listLearningHistory(
   learnerId?: string,
   limit = 100,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { WritingEvaluationPanel } from './WritingEvaluationPanel';
+import { ChartFeedback, WritingChart } from './WritingChart';
 import { writingTransfer, type WritingTransfer } from '../api/writingTransfer';
 import { readWritingBuffer, writeWritingBuffer, writingBufferIsPersistent } from './writingRecoveryStorage';
 
@@ -12,6 +13,12 @@ interface LocalDraft {
 }
 
 const targetLabels = { position: '观点表达', reasons: '理由展开', reasoning_link: '论证联系', task_alignment: '回应题目要求' };
+const chartComparison = {
+  improvement_observed: '原文与图表不符，修订和独立新图都核对正确。观察到一次具体改善。',
+  observed_on_new_chart: '你在新图上准确比较了指定的两个数据点。',
+  conflicting: '新图的比较仍与数据不符。下一次可继续练习核对年份、数值和方向。',
+  insufficient_evidence: '这次还无法核对指定的比较，暂时无法判断改善。',
+};
 
 function readLocalDraft(key: string): LocalDraft | null {
   try {
@@ -124,7 +131,7 @@ export function WritingTransferPanel({ runId, learner, onBack }: {
 
   return <section className="focus-card assessment-writing-transfer" aria-labelledby="writing-transfer-title" aria-busy={busy}>
     <div className="assessment-writing-header">
-      <h2 id="writing-transfer-title" ref={heading} tabIndex={-1}>Writing 独立迁移</h2>
+      <h2 id="writing-transfer-title" ref={heading} tabIndex={-1}>{assignment?.task.chart ? '独立新图' : 'Writing 独立迁移'}</h2>
       <button type="button" className="focus-button-quiet" onClick={onBack}>返回 Writing 结果</button>
     </div>
     <p>请根据新材料独立作答。每份正式作文可进行一次迁移，提交后正文锁定。</p>
@@ -143,9 +150,12 @@ export function WritingTransferPanel({ runId, learner, onBack }: {
     </details>}
     {assignment && <>
       <div className="assessment-writing-transfer-task">
-        <h3 lang="en">{assignment.task.title}</h3>
-        <p lang="en">{assignment.task.material}</p>
+        {assignment.task.chart ? <WritingChart chart={assignment.task.chart} /> : <>
+          <h3 lang="en">{assignment.task.title}</h3>
+          <p lang="en">{assignment.task.material}</p>
+        </>}
         <p lang="en">{assignment.task.prompt}</p>
+        {assignment.task.chart && <p>按完整图表报告作答，建议至少 150 词。</p>}
         <small>原创 VerbaTrail 材料 · {assignment.task.content_version}</small>
       </div>
       {assignment.repeated_exposure && <p className="focus-notice warning">此材料曾向该学习者派发，本次记录将标记为重复曝光。</p>}
@@ -181,7 +191,7 @@ export function WritingTransferPanel({ runId, learner, onBack }: {
       </form>}
       {assignment.response && <>
         <TransferResult response={assignment.response} />
-        <WritingEvaluationPanel key={assignment.response.id} runId={runId} learner={learner} stage="transfer" />
+        {!assignment.task.chart && <WritingEvaluationPanel key={assignment.response.id} runId={runId} learner={learner} stage="transfer" />}
       </>}
     </>}
   </section>;
@@ -189,6 +199,14 @@ export function WritingTransferPanel({ runId, learner, onBack }: {
 
 function TransferResult({ response }: { response: NonNullable<WritingTransfer['response']> }) {
   const { observation, lineage } = response;
+  if (observation.chart_check) return <section aria-label="图表比较结果">
+    <h3>新图作答结果</h3>
+    {observation.chart_comparison && <p>{chartComparison[observation.chart_comparison]}</p>}
+    <ChartFeedback check={observation.chart_check} />
+    <details className="focus-disclosure"><summary>查看完整作答</summary>
+      <pre className="assessment-writing-submitted-body" lang="en">{response.body}</pre>
+    </details>
+  </section>;
   return <section aria-label="迁移作答记录">
     <h3>迁移作答已保存</h3>
     <p>{targetLabels[observation.target]} · {observation.word_count} 词 · {observation.paragraph_count} 段</p>

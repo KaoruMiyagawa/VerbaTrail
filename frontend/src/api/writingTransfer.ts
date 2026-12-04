@@ -1,6 +1,7 @@
 import { apiRequest } from './client';
 
 import type { WritingAspect } from './writingDiagnostic';
+import type { ChartCheck, ChartComparison, WritingChart } from './writingCharts';
 
 export type WritingTransferTarget = WritingAspect;
 
@@ -17,6 +18,7 @@ export interface WritingTransfer {
     prompt: string;
     source: string;
     max_characters: number;
+    chart?: WritingChart | null;
   };
   assigned_at: string;
   repeated_exposure: boolean;
@@ -41,6 +43,8 @@ export interface WritingTransfer {
       assessment_sufficient: false;
       ability_evidence_valid: false;
       ability_conclusion: null;
+      chart_check?: ChartCheck | null;
+      chart_comparison?: ChartComparison | null;
     };
     lineage: {
       original_submission_id: string;

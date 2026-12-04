@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { WritingEvaluationPanel } from './WritingEvaluationPanel';
+import { ChartFeedback, WritingChart } from './WritingChart';
 import { writingPractice, type SubmitRevision, type WritingPractice } from '../api/writingPractice';
 import { readWritingBuffer, writeWritingBuffer, writingBufferIsPersistent } from './writingRecoveryStorage';
 
@@ -148,8 +149,10 @@ export function WritingPracticePanel({ runId, learner, submissionId, onOpenTrans
       <PracticeInstructions practice={practice} />
       {practice.revision ? <>
         <RevisionResult practice={practice} revision={practice.revision} />
-        <WritingEvaluationPanel key={practice.revision.id} runId={runId} learner={learner} stage="revision" />
-        <button type="button" className="focus-button-secondary" onClick={onOpenTransfer}>进入独立迁移</button>
+        {!practice.plan.chart && <WritingEvaluationPanel key={practice.revision.id} runId={runId} learner={learner} stage="revision" />}
+        <button type="button" className="focus-button-secondary" onClick={onOpenTransfer}>
+          {practice.plan.chart ? '换一张新图' : '进入独立迁移'}
+        </button>
         {local?.practiceId === practice.id && local.body !== practice.revision.body && <details>
           <summary>查看未采用的本地文字</summary>
           <pre className="assessment-writing-submitted-body" lang="en">{local.body}</pre>
@@ -214,6 +217,7 @@ function PracticeInstructions({ practice }: { practice: WritingPractice }) {
       <ul>{plan.hypotheses.map(hypothesis => <li key={hypothesis.id}>{hypothesis.statement}</li>)}</ul>
       {plan.unresolved_uncertainties.map((item, index) => <p key={index}>{item}</p>)}
     </details>
+    {plan.chart && <WritingChart chart={plan.chart} />}
     <p lang="en">{plan.instructions}</p>
     <p>{plan.evaluation_boundary}</p>
   </>;
@@ -229,6 +233,7 @@ function RevisionResult({ practice, revision }: { practice: WritingPractice; rev
       <div><strong>修订原文</strong>
         <pre className="assessment-writing-submitted-body" lang="en">{revision.body}</pre></div>
     </div>
+    {feedback.chart_check ? <ChartFeedback check={feedback.chart_check} /> : <>
     <p>{feedback.text_changed ? '两份文本存在字面差异。' : '修订与所引用的原文一致。'}</p>
     <ul>{feedback.observations.map(item => <li key={item.metric}>
       {item.metric === 'word_count' ? '词数' : 'Unicode 字符数'} · {item.original} → {item.revision}
@@ -241,6 +246,7 @@ function RevisionResult({ practice, revision }: { practice: WritingPractice; rev
       </p>)}
     </details>}
     <ul>{feedback.unresolved_uncertainties.map((item, index) => <li key={index}>{item}</li>)}</ul>
+    </>}
     <p>{feedback.next_step_reason}</p>
   </div>;
 }

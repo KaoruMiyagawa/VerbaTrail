@@ -225,3 +225,80 @@
   .assessment-writing-toolbar .focus-actions { width: 100%; }
   .assessment-writing-toolbar .focus-actions button { flex: 1 1 auto; }
 }
+.writing-chart {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 11px;
+  border: 1px solid var(--focus-line);
+  border-radius: 13px;
+  background: var(--focus-surface);
+  color: var(--focus-ink);
+}
+
+.writing-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+}
+
+.writing-chart figcaption span {
+  color: var(--focus-secondary);
+  font-size: 12px;
+}
+
+.writing-chart canvas {
+  display: block;
+  width: 100%;
+  height: 174px;
+  color: var(--focus-secondary);
+  border-color: var(--focus-line);
+}
+
+.writing-chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.writing-chart-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.writing-chart-key span {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.writing-chart table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.writing-chart :is(th, td) {
+  border-bottom: 1px solid var(--focus-line);
+  padding: 6px 2px;
+  overflow-wrap: anywhere;
+}
+
+.writing-chart-feedback {
+  padding: 10px 12px;
+  margin: 10px 0;
+  border-left: 2px solid var(--focus-blue);
+  background: var(--focus-surface);
+}
+
+.writing-chart-feedback :is(blockquote, p) { margin: 4px 0; overflow-wrap: anywhere; }
+.writing-chart-feedback blockquote { color: var(--focus-secondary); }

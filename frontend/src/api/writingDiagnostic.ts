@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { ChartCheck } from './writingCharts';
 
 export interface WritingDiagnosticEvidence {
   id: string;
@@ -75,6 +76,7 @@ export interface WritingDiagnosticDecision {
 export interface WritingDiagnosticSession {
   state: 'not_started' | 'processing' | 'awaiting_answer' | 'stopped';
   model_available: boolean;
+  chart_check?: ChartCheck | null;
   token_budget: number;
   tokens_charged: number;
   tokens_reported: number;

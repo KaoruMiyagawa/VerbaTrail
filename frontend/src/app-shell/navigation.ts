@@ -1,8 +1,10 @@
 export type PlannedSkillWorkspace = 'listening' | 'speaking' | 'writing';
-export type WorkspaceId = 'home' | 'reading' | 'learning' | 'assessment' | 'writing-assessment' | PlannedSkillWorkspace | 'diagnosis' | 'transfer' | 'review' | 'profile';
+export type WorkspaceId = 'home' | 'discover' | 'agent-study' | 'reading' | 'learning' | 'assessment' | 'writing-assessment' | PlannedSkillWorkspace | 'diagnosis' | 'transfer' | 'review' | 'profile' | 'model-settings';
 
 export const WORKSPACE_PATHS = {
   home: '/',
+  discover: '/discover',
+  'agent-study': '/agent',
   learning: '/learning',
   reading: '/learn/reading',
   assessment: '/learn/assessment',
@@ -14,6 +16,7 @@ export const WORKSPACE_PATHS = {
   transfer: '/transfer',
   review: '/review',
   profile: '/profile',
+  'model-settings': '/settings/model',
 } as const satisfies Record<WorkspaceId, string>;
 
 export const WORKSPACE_SHORTCUTS = [

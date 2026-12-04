@@ -118,13 +118,9 @@ code {
 .focus-brand-mark {
   width: 27px;
   height: 27px;
-  display: grid;
-  place-items: center;
+  flex: none;
+  object-fit: contain;
   border-radius: 8px;
-  background: var(--focus-ink);
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .focus-nav-links {
@@ -633,7 +629,6 @@ body { font-family: "Inter", "Segoe UI Variable", "PingFang SC", "Microsoft YaHe
 .focus-top-nav { background: color-mix(in srgb, var(--focus-canvas) 93%, transparent); border-color: var(--focus-line); }
 .focus-top-nav-inner { width: min(100%, 1450px); min-height: 76px; padding-inline: clamp(18px, 4vw, 64px); gap: clamp(10px, 2vw, 28px); }
 .focus-brand { font-family: var(--vt-serif); font-size: 19px; letter-spacing: -.04em; color: var(--focus-ink); }
-.focus-brand-mark { border-radius: 10px; background: var(--vt-deep); color: var(--focus-canvas); outline: 1px solid color-mix(in srgb, var(--vt-gold) 55%, transparent); }
 .focus-nav-tab.active { background: var(--focus-subtle); box-shadow: none; color: var(--focus-ink); }
 .focus-nav-tab:hover { background: var(--focus-subtle); color: var(--focus-ink); }
 .focus-mode-switch { background: var(--focus-surface); border-color: var(--focus-line); }

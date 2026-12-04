@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from './api/client';
 import { fetchBackendHealth } from './api/health';
 import { AppShell } from './app-shell/AppShell';
+import { MobileNavigation } from './app-shell/MobileNavigation';
 import {
   isLearnWorkspace,
   resolveWorkspaceFromPath,
@@ -36,6 +37,9 @@ import { WritingWorkspace } from './learn/WritingWorkspace';
 import { SpeakingWorkspace } from './learn/SpeakingWorkspace';
 import { ReadingWorkspace } from './learn/ReadingWorkspace';
 import { AssessmentWorkspace } from './learn/AssessmentWorkspace';
+import { ModelSettings } from './learn/ModelSettings';
+import { AgentStudyWorkspace } from './learn/AgentStudyWorkspace';
+import { DiscoverWorkspace } from './learn/DiscoverWorkspace';
 
 export const App: React.FC = () => {
   const [dataMode, setDataMode] = useState<'demo' | 'real'>('real');
@@ -116,7 +120,9 @@ export const App: React.FC = () => {
     const path = WORKSPACE_PATHS[workspace];
     if (window.location.pathname !== path) {
       window.history.pushState({}, '', path);
-      if ((isLearnWorkspace(activeWorkspace) && activeWorkspace !== 'learning') || (isLearnWorkspace(workspace) && workspace !== 'learning')) {
+      if ((isLearnWorkspace(activeWorkspace) && activeWorkspace !== 'learning') ||
+          (isLearnWorkspace(workspace) && workspace !== 'learning') ||
+          ['model-settings', 'discover', 'agent-study'].includes(workspace)) {
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
     }
@@ -199,9 +205,16 @@ export const App: React.FC = () => {
       onChangeUiMode={dataMode === 'demo' ? setUiMode : undefined}
       onResetProgression={dataMode === 'demo' ? handleResetToStageOne : undefined}
     >
+      <MobileNavigation workspace={activeWorkspace} onNavigate={navigateWorkspace} />
       {dataMode === 'real' && <AdaptiveStudyJourney workspace={activeWorkspace} onNavigate={navigateWorkspace} />}
       {dataMode === 'real' && <DailyStudyJourney workspace={activeWorkspace} onNavigate={navigateWorkspace} />}
-      {activeWorkspace === 'assessment' || activeWorkspace === 'writing-assessment' ? (
+      {activeWorkspace === 'model-settings' ? (
+        <ModelSettings onNavigate={navigateWorkspace} standalone mode={dataMode} onChangeMode={setDataMode} />
+      ) : activeWorkspace === 'discover' ? (
+        <DiscoverWorkspace />
+      ) : activeWorkspace === 'agent-study' ? (
+        <AgentStudyWorkspace onNavigate={navigateWorkspace} demo={dataMode === 'demo'} onUseReal={() => setDataMode('real')} />
+      ) : activeWorkspace === 'assessment' || activeWorkspace === 'writing-assessment' ? (
         <AssessmentWorkspace key={activeWorkspace} onNavigate={navigateWorkspace}
           writingOnly={activeWorkspace === 'writing-assessment'} />
       ) : activeWorkspace === 'speaking' ? (

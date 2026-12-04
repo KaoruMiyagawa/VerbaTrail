@@ -1,8 +1,11 @@
 import type { MouseEvent } from 'react';
 import { WORKSPACE_PATHS, type WorkspaceId } from '../app-shell/navigation';
+import { MobileDisclosure } from '../app-shell/MobileDisclosure';
 import { ExamGoalSettings } from './ExamGoalSettings';
 import { AdaptiveStudyPanel } from './AdaptiveStudyPanel';
 import { DailyStudyCenter } from './DailyStudyCenter';
+import { ModelSettings } from './ModelSettings';
+import { StudyCheckIn } from './HomeStudyCheckIn';
 import { EXAM_VARIANT_LABELS, SKILL_AVAILABILITY_LABELS, skillEntryRoute, skills, type PlannedSkill, type SkillDefinition } from './skills';
 
 type Navigate = (workspace: WorkspaceId) => void;
@@ -44,21 +47,31 @@ function SkillCard({ skill, onNavigate }: { skill: SkillDefinition; onNavigate: 
 }
 
 export function LearnHome({ onNavigate }: { onNavigate: Navigate }) {
-  return <div className="learn-page">
+  return <div className="learn-page learn-home">
     <header className="verbatrail-home-hero">
       <div>
         <p className="focus-eyebrow" lang="en">Learn</p>
-        <h1 data-workspace-heading tabIndex={-1}>IELTS 学习中心</h1>
+        <h1 data-workspace-heading tabIndex={-1}>
+          <span className="desktop-home-title">IELTS 学习中心</span>
+          <span className="mobile-home-title">学习中心</span>
+        </h1>
         <p>选择一项技能，进入练习或查看学习计划。</p>
       </div>
     </header>
+    <StudyCheckIn />
     <DailyStudyCenter onNavigate={onNavigate} />
-    <section className="focus-card focus-card-quiet"><h2>初始能力评估</h2><p>通过简短任务采集 Reading、Listening、Speaking 和 Writing 的初始证据；未评估的能力不会被推断为已掌握。</p><button className="focus-button" type="button" onClick={() => onNavigate('assessment')}>进入初始能力评估 →</button></section>
-    <section id="free-study" className="learn-skill-grid" aria-label="IELTS 四项技能">
-      {skills.map(skill => <SkillCard key={skill.id} skill={skill} onNavigate={onNavigate} />)}
-    </section>
-    <AdaptiveStudyPanel onNavigate={onNavigate} />
-    <ExamGoalSettings />
+    <div id="free-study" className="learn-free-study">
+      <h2 className="mobile-home-title">自由练习</h2>
+      <section className="learn-skill-grid" aria-label="IELTS 四项技能">
+        {skills.map(skill => <SkillCard key={skill.id} skill={skill} onNavigate={onNavigate} />)}
+      </section>
+    </div>
+    <MobileDisclosure label="更多学习工具">
+      <section className="focus-card focus-card-quiet"><h2>初始能力评估</h2><p>通过简短任务采集 Reading、Listening、Speaking 和 Writing 的初始证据；未评估的能力不会被推断为已掌握。</p><button className="focus-button" type="button" onClick={() => onNavigate('assessment')}>进入初始能力评估 →</button></section>
+      <AdaptiveStudyPanel onNavigate={onNavigate} />
+      <ExamGoalSettings />
+    </MobileDisclosure>
+    <div className="desktop-home-settings"><ModelSettings onNavigate={onNavigate} /></div>
   </div>;
 }
 

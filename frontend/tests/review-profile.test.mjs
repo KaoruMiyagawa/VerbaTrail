@@ -10,6 +10,16 @@ test('review route is distinct from the learner profile route', () => {
   assert.equal(resolveWorkspaceFromPath('/profile'), 'profile');
 });
 
+test('model settings has a directly loadable page', () => {
+  assert.equal(resolveWorkspaceFromPath('/settings/model'), 'model-settings');
+  assert.equal(resolveWorkspaceFromPath('/settings/model/'), 'model-settings');
+});
+
+test('Discover and Agent learning each have a distinct workspace', () => {
+  assert.equal(resolveWorkspaceFromPath('/discover'), 'discover');
+  assert.equal(resolveWorkspaceFromPath('/agent'), 'agent-study');
+});
+
 test('real review and profile pages use server resources and keep demo data out', async () => {
   const review = await readFile(new URL('../src/review-workspace/FocusReviewWorkspace.tsx', import.meta.url), 'utf8');
   const profile = await readFile(new URL('../src/profile-workspace/FocusProfileWorkspace.tsx', import.meta.url), 'utf8');
