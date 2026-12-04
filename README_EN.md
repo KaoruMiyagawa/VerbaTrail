@@ -1,139 +1,86 @@
 # VerbaTrail
 
-**VerbaTrail — Learn a language. Make it yours.**
+**A Mobile-First Adaptive IELTS Learning App — Learn on Your Own Trail.**
 
-An adaptive language learning system designed to help learners build understanding, communication skills, and lasting proficiency through personalized practice and evidence-based feedback.
+[简体中文](README.md)
 
-**First milestone: IELTS Overall Band 8.0.** This is a learning goal, not a statement of current ability, a score prediction, or a guarantee. The long-term vision is to help people truly learn a language, beyond getting more test questions right.
+---
 
-[简体中文](README.md) · [Learn / IELTS development baseline](https://github.com/KaoruMiyagawa/VerbaTrail/tree/feat/ielts-2b-reading-question-groups) · [Windows quick start](docs/development/QUICKSTART.md) · [Current architecture](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/architecture/CURRENT_ARCHITECTURE.md) · [Product direction](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/product/IELTS_PRODUCT_DIRECTION.md) · [Roadmap](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/development/ROADMAP.md)
+## Overview
 
-> **Current status:** VerbaTrail has three product areas: Learn / Discover / Adapt. Learn has Listening, Speaking, Reading, and Writing sections. Reading retains the existing Academic and General Training flows. Listening and Writing each have one limited original exercise. Speaking offers three original Part 1 questions with local recording. The IELTS-2B.1 Phase 6.2 engineering result is **PASS WITH LIMITATIONS**. The original Phase 6 **FAIL** remains in the historical report.
+VerbaTrail is a **mobile-first, local-first** adaptive language learning system focused on **IELTS (Academic & General Training)**.
 
-## Product vision
+Built around touch-friendly phone workflows with a bottom 5-tab bar and responsive layout—while also running in desktop browsers and Electron—it connects **Reading, Listening, Speaking, and Writing** in one evidence-driven loop:
 
-VerbaTrail aims to adapt practice to a learner’s goals, evidence about their current abilities, and available time. It will combine useful input, practice, communication, feedback, and review. IELTS Overall Band 8.0 is the first concrete target scenario; the broader goal is language understanding, communication, and use across contexts.
+> **Four-Skill Baseline Assessment → Evidence Diagnosis (Error DNA) → Targeted Drills → Unseen Transfer → Cross-Skill Spaced Review**
 
-Learn provides Listening, Speaking, Reading, and Writing as first-level skills. Discover will provide external learning resources with legitimate sources. Adapt will personalize learning plans and decisions. Vocabulary, grammar, Error DNA, transfer, review, learning history, and assessment are shared across skills.
+## Mobile-First UX & Dual Themes
 
-```mermaid
-flowchart LR
-    L[Language learning system] --> P[Learner profile and ability evidence]
-    P --> A[Adaptive learning Agent]
-    A --> I[Input: reading · listening · vocabulary · grammar]
-    A --> O[Output: speaking · writing · communication]
-    I --> F[Feedback and error diagnosis]
-    O --> F
-    F -. Error DNA: candidate explanations and evidence .-> T[Transfer to new contexts and long-term review]
-    T --> N[Personalized learning plan]
-    N --> A
-```
+- **5-Tab Bottom Navigation:** `Home` · `Discover` · `Agent Study` · `Review` · `Profile` designed for one-thumb mobile study.
+- **390px Touch Adaptation:** Segmented controls, disclosure drawers, long-passage scrolling, timestamped audio replay, and local voice recording.
+- **Dual Themes:** Instant toggle between **Premium Academic** (light) and **Noir & Champagne** (dark gold).
 
-**Error DNA is one feedback and diagnosis capability, not the whole product.** It organizes observed answer patterns, candidate explanations, and evidence that may verify them. Rule-based flows and FakeModelProvider do not establish real AI semantic diagnosis. A single answer, transfer pass, or review pass cannot by itself prove lasting mastery.
-
-## Capability status
-
-| Capability | Status and limits |
-| --- | --- |
-| IELTS Reading | **Implemented in a limited scope:** original Academic and General Training materials, TFNG flows, and Matching Headings group answers with item-level evaluation. This is not full Reading question-type coverage. |
-| IELTS Listening | **First limited loop implemented:** one approximately 64-second original script with offline-synthesized audio, five multiple-choice questions, server-side rule scoring, explanations, and audio time anchors. Attempts reuse shared learning history. No official Band score, full exam, or long-term ability/transfer/retention claim. |
-| Feedback and Error DNA | **Partially implemented:** candidate hypotheses, evidence, discriminating follow-up, and targeted practice for specific Reading paths. These are supported by server-side rules; they are not validated real-model teaching or a language-wide learner profile. |
-| Transfer and review | Matching Headings independent transfer and first delayed review use server records. Historical evidence labeling and state reconciliation passed isolated retesting. |
-| Learning history and profile | Displays server-side sessions, knowledge states, transfer, review, historical evidence validity, and revalidation when available. |
-| Dual-theme interface | **Implemented:** one React app supports Premium Academic and Noir & Champagne. |
-| IELTS Writing | **First limited loop implemented.** One original Task 2 prompt, live word count, draft autosave and recovery, immutable submissions, basic text metrics, revision comparison, and shared history. Semantic quality and IELTS Band remain unassessed. See the [Learn V1.3 acceptance evidence](docs/development/writing-v1.3-evidence/README.md). |
-| IELTS Speaking | **Limited practice implemented.** Three original Part 1 questions, browser-local recording and playback, self-check, version comparison, and shared history metadata. Transcription, AI speech assessment, and IELTS Speaking scores are not implemented. Physical microphones have not been tested. See [Speaking acceptance evidence](docs/development/speaking-v1.4-evidence/README.md). |
-| Vocabulary, Grammar, comprehension and expression practice | **Planned:** there is no unified cross-skill ability model or complete training system yet. |
-| Learner model, personalized plan, adaptive Agent | **Planned:** a complete initial ability assessment and cross-skill plan do not exist yet. |
-| IELTS mock tests, UKVI, Life Skills, other languages | **Not implemented.** Current practice covers selected Reading workflows, one Listening exercise, one Writing Task 2 exercise, and three Speaking Part 1 prompts. |
-| Real-model teaching quality, official scoring, band prediction | **Unvalidated / not implemented:** no claim of real AI personalization, official scores, or an IELTS 8.0 outcome. |
-
-### Themes and product captures
-
-These are genuine browser captures from an earlier isolated IELTS-1 acceptance run. They show the home and Reading interface at that time; they do not imply that IELTS-2B.1 Phase 6 passed or that all current capabilities are complete.
+## Interface Preview
 
 <table>
   <tr>
-    <td><img src="https://raw.githubusercontent.com/KaoruMiyagawa/VerbaTrail/feat/ielts-2b-reading-question-groups/docs/development/consolidation-browser-evidence/home-premium.png" alt="Premium Academic home" width="100%"><br><sub>Premium Academic · Home</sub></td>
-    <td><img src="https://raw.githubusercontent.com/KaoruMiyagawa/VerbaTrail/feat/ielts-2b-reading-question-groups/docs/development/consolidation-browser-evidence/home-noir.png" alt="Noir & Champagne home" width="100%"><br><sub>Noir &amp; Champagne · Home</sub></td>
+    <td><img src="docs/assets/home-premium.png" alt="Premium Academic theme" width="100%"><br><sub>Premium Academic · Home</sub></td>
+    <td><img src="docs/assets/home-noir.png" alt="Noir & Champagne theme" width="100%"><br><sub>Noir & Champagne · Home</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="https://raw.githubusercontent.com/KaoruMiyagawa/VerbaTrail/feat/ielts-2b-reading-question-groups/docs/development/consolidation-browser-evidence/academic-reading-premium.png" alt="Academic Reading workspace" width="100%"><br><sub>Academic Reading · earlier isolated browser acceptance</sub></td>
+    <td colspan="2"><img src="docs/assets/academic-reading-premium.png" alt="Academic Reading workspace" width="100%"><br><sub>Academic Reading · Practice & Diagnosis Workspace</sub></td>
   </tr>
 </table>
 
-[Learn V1.1 browser captures](docs/development/learn-v1.1-browser-evidence/README.md) · [Listening V1.2 captures and acceptance](docs/development/listening-v1.2-browser-evidence/README.md) · [IELTS-2B.1 Phase 6.2 retest](docs/development/IELTS_2B1_PHASE6_2_ACCEPTANCE.md) · Original Phase 6 FAIL report at `docs/development/IELTS_2B1_FINAL_ACCEPTANCE.md` · [Earlier browser evidence index](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/development/consolidation-browser-evidence/README.md) · [Dual-theme visual review](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/development/theme-visual-acceptance/VISUAL_REVIEW.md)
+## Core Features
 
-## Architecture
+| Module | Capabilities |
+| --- | --- |
+| **Home & Study Check-In** | Dynamic daily study center, streak check-in calendar, Academic/GT exam goal settings, and one-tap resume. |
+| **Reading** | Original Academic & GT passages covering **TFNG** and **Matching Headings**, with item-level explanations, Error DNA diagnosis, drills, and transfer. |
+| **Listening** | Multi-scenario original audio across five question types, timestamped clip replay, follow-up drills, and transfer. |
+| **Writing** | Covers **Academic Task 1 chart writing** and **Task 2 essays**, with live word count, autosave, span-grounded semantic diagnosis, version diffing, and transfer. |
+| **Speaking** | Original Part 1–3 catalogue with timed cue cards, sequential follow-ups, local recording/playback, local transcription, and five-dimension tutoring. |
+| **Agent Study Center** | Autonomous next-step selection (A1) and dynamic personalized plans (A2) tailored to recent performance and available time. |
+| **Discover** | Bilingual topic search, authoritative prep sources, and deduplicated DOI literature browsing. |
+| **Cross-Skill Memory & Review** | Unified error memory across all four skills with spaced retention scheduling (`[1, 3, 7, 14]` days). |
 
-```mermaid
-flowchart LR
-    UI[React / TypeScript / Vite] -->|REST API| API[FastAPI]
-    API --> APP[Application services and domain rules]
-    APP --> DATA[SQLite / SQLAlchemy]
-    APP --> MIG[Alembic migrations]
-    APP --> LEARN[Sessions · answers · evaluation]
-    APP --> AGENT[Rule-based diagnosis and learning-state orchestration]
-    AGENT --> PROVIDER[FakeModelProvider / model adapter interface]
-```
+## Zero-Config Three-Tier AI
 
-The current backend manages learning sessions, version-pinned reading groups, structured answers, evaluation snapshots, specific diagnostic flows, transfer, and review states. React renders server-provided state through an API client. SQLite is the default local store. A unified learner model, cross-skill planning, and a validated live-model Agent are not implemented. See the [current architecture](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/architecture/CURRENT_ARCHITECTURE.md) and [target architecture](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/architecture/ARCHITECTURE.md).
+| Mode | How It Works | API Key Needed? |
+| --- | --- | --- |
+| **Managed Mode (Default)** | Proxies through `gateway/` (Cloudflare Workers) keeping the real API key server-side with anonymous device ID + IP daily quotas | **No** |
+| **Offline Rules (Fallback)** | Automatically falls back to built-in local rules when offline, unconfigured, or quota-limited | **No** |
+| **Advanced BYOK (Collapsed)** | Hidden in the Settings Advanced drawer; supports DeepSeek, OpenAI-compatible APIs, or local Ollama with Windows DPAPI encryption | Optional |
 
-## Run locally on Windows
+## Quick Start (Windows)
 
-Requirements: Python 3.11+, Node.js, npm, and Git. From the repository root:
+Requirements: **Python 3.11+**, **Node.js 20+**, and **Git**.
 
 ```powershell
+# 1. Install dependencies
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r backend/requirements.txt
-cd frontend
-npm ci
-cd ..
+cd frontend && npm ci && cd ..
+
+# 2. One-command Web launch (stop with -Stop)
+.\start-verbatrail.ps1
+
+# Or launch Electron Desktop app
+cd frontend && npm run desktop
 ```
 
-Start the backend in a PowerShell window (`DATABASE_URL` is relative to `backend/`):
+## Testing
 
 ```powershell
-$env:DATABASE_URL = 'sqlite:///./verbatrail-local.db'
-$env:APP_NAME = 'VerbaTrail'
-$env:MODEL_PROVIDER = 'fake'
-$env:ALLOW_REMOTE_MODEL_CALLS = 'false'
-cd backend
-..\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 18000
+# Backend tests
+cd backend && ..\.venv\Scripts\python -m pytest
+
+# Frontend tests, typecheck & build
+cd frontend && node --test tests/*.test.mjs tests/*.test.cjs && npm run typecheck && npm run build
 ```
 
-Start the frontend in a second window:
+## Scope & License
 
-```powershell
-cd frontend
-npm run dev
-```
-
-Open `http://127.0.0.1:15173`; API documentation is at `http://127.0.0.1:18000/docs`. Startup migrates the configured database. Back up and verify recoverability before using an existing database. See the [quick-start guide](docs/development/QUICKSTART.md) for details. This is a local development setup, not a production or multi-user security configuration.
-
-## Tests and project maturity
-
-Common checks:
-
-```powershell
-cd backend
-..\.venv\Scripts\python -m pytest
-cd ../frontend
-node --test tests/*.test.mjs
-npm run typecheck
-npm run build
-```
-
-The IELTS-2B.1 Phase 6.2 retest passed **166 backend tests** and **48 frontend tests**, TypeScript checks, production build, isolated HTTP flows, and Chrome browser regression. Learn V1.1 captures and browser checks are documented in the [evidence index](docs/development/learn-v1.1-browser-evidence/README.md). Tests use rules and FakeModelProvider; they do not validate real-model quality, external expert review, production security, or complete IELTS coverage.
-
-The current trust boundary is local, single-user development: `learner_id` is a filter, not authentication. The project does not provide production-grade account authentication or tenant isolation. No open-source license is declared; redistribution rights should not be assumed.
-
-## Product and development documents
-
-- [Product direction](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/product/IELTS_PRODUCT_DIRECTION.md): learner-centered language-learning vision and capability plan.
-- [Product requirements](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/product/PRD.md): current scope, capability status, and product boundaries.
-- [Current architecture](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/architecture/CURRENT_ARCHITECTURE.md) · [Target architecture](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/architecture/ARCHITECTURE.md)
-- [Development roadmap](https://github.com/KaoruMiyagawa/VerbaTrail/blob/feat/ielts-2b-reading-question-groups/docs/development/ROADMAP.md) · [Windows quick start](docs/development/QUICKSTART.md)
-- IELTS-2B.1 Phase 6 final acceptance (local report not yet committed): current FAIL reason, fixes, evidence, and outstanding work.
-
-The roadmap starts with trust labels and recalculation for historical evidence, then builds a language ability model, initial assessment, and personalized planning. It next expands across skills, long-term memory and transfer, before evaluating additional languages and more capable teaching systems.
+- **Deployment:** Local-first single-user application backed by SQLite (no multi-tenant auth or cloud sync).
+- **Scope & License:** Focused on IELTS training workflows rather than official band prediction; All Rights Reserved.
