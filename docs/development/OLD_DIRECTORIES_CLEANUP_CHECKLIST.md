@@ -12,3 +12,11 @@
 | `D:\Temp\unlearnloop-main-docs-ielts1` | Optional extra worktree; remove only after verifying the main-docs commit is reachable in VerbaTrail. | Discovered in `git worktree list`; not one of the five listed roots, but it depends on the old common repository. |
 
 Suggested user-controlled cleanup order: preserve the external bundle/database backup; close any process whose working directory is an old folder; remove the four linked worktree directories and the extra temporary worktree; remove the old common repository last. This document is a checklist only; it does not perform cleanup.
+
+## Audit update — 2026-11-11
+
+The formal repository is `D:/Projects/VerbaTrail`, origin `https://github.com/KaoruMiyagawa/VerbaTrail.git`, branch `feat/ielts-2a-error-dna`, HEAD `da23d4cb5af7f91753af920085428a826f593799` (pushed). The new independent safety bundle, patches, archived IELTS files, manifests and recovery copies are in `D:/Temp/VerbaTrail-cleanup-safety-20261111`. The bundle was verified and cloned; the legacy main commit is present in both the current and historical bundles. The historical database backup passed `PRAGMA integrity_check`.
+
+Current directory state: `UnlearnLoop-argon`, `UnlearnLoop-codex`, and `UnlearnLoop-integration` are already absent, but their old repository worktree records remain. `UnlearnLoop-ielts` exists with uncommitted files; its combined/staged/unstaged binary patches and 24 file copies were archived and checked. `D:/Temp/unlearnloop-main-docs-ielts1` and `D:/Projects/UnlearnLoop` remain. The separate `D:/Temp/VerbaTrail-readme-main-pr` belongs to the formal repository and is outside this cleanup.
+
+After explicit owner approval and a fresh process-use check, preserve both backup directories, handle the dirty IELTS worktree and the old temporary docs worktree while the old common repository still exists, then address the three stale worktree records. Remove the old common repository last. The IELTS directory contains uncommitted data, so verify the archive and patch again before any operation that discards its working files. Do not remove the formal repository, either backup, GitHub branches or PRs. Process command lines showed no old paths during the audit; current working directories of all processes were not independently established.

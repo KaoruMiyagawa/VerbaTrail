@@ -53,7 +53,7 @@ npm run desktop
 
 运行 `npm run desktop:shortcut` 可创建或刷新 **VerbaTrail** 快捷方式。修改源码后，完全关闭再从快捷方式打开桌面版即可。已经打开时再次点击快捷方式会聚焦当前窗口。需要单独构建桌面前端时运行 `npm run build:desktop`。
 
-当前桌面开发版需要本仓库、Python 环境与 Electron 依赖。仓库尚未配置 Windows 安装包。
+正式图标源文件为仓库根目录的 `极简白色方形应用图标.png`。应用图标位于 `frontend/public/brand/`，网站和桌面版共用这些资源。当前桌面开发版需要本仓库、Python 环境与 Electron 依赖。仓库尚未配置 Windows 安装包。
 
 ## 数据、模型与模式
 

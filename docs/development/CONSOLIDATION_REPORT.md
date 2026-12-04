@@ -2,9 +2,9 @@
 
 - Date: 2026-11-10
 - New project: `D:\Projects\VerbaTrail`
-- Working branch: `feat/verbatrail-consolidation` (local only)
+- Working branch at consolidation: `feat/verbatrail-consolidation` (historical snapshot; see 2026-11-11 update below)
 - Base: accepted IELTS branch commit `d1cab43438aeea1aafd9ddeced775027c65946f1`
-- Remote: `https://github.com/KaoruMiyagawa/UnlearnLoop.git` (unchanged; no push or merge)
+- Remote: `https://github.com/KaoruMiyagawa/VerbaTrail.git` (renamed since consolidation)
 - Source backup: `D:\Temp\VerbaTrail-consolidation-backup-20261110`
 
 ## Repository method and history
@@ -52,6 +52,14 @@ README pages, browser title, FastAPI title/default app name, Python distribution
 
 The one concurrency-test flake should be watched in CI, although it passed in the final full suite. The smoke pass exercises actual browser navigation but is not a substitute for the archived IELTS-1 end-to-end browser acceptance evidence.
 
-## Next integration boundary
+## Historical integration boundary at consolidation (superseded by the update below)
 
 This local consolidation branch is not published. The `origin` remains `https://github.com/KaoruMiyagawa/UnlearnLoop.git`; local `main` tracks `origin/main`, and the source repository's divergent `main` tip is preserved locally as `archive/source-main-80df`. IELTS and Stage 3/4/5 feature branches remain available in this clone. The consolidation commit is local only: no push, remote merge, or old-directory deletion has occurred. Do not treat this commit as production readiness or evidence that a real model provider gives valid personalized diagnoses.
+
+## Cleanup safety update — 2026-11-11
+
+The current branch is `feat/ielts-2a-error-dna`, at `da23d4cb5af7f91753af920085428a826f593799`, pushed to the matching origin branch. The consolidation branch is at `390998a1d4818f94ad4a7d47a79517ccad37924a`. The repository URL is `https://github.com/KaoruMiyagawa/VerbaTrail.git`. Earlier local-only and old URL statements describe the original consolidation date.
+
+A complete current bundle is at `D:/Temp/VerbaTrail-cleanup-safety-20261111/verbatrail-all-refs.bundle`; `git bundle verify` succeeded, and a separate clone restored the Error DNA HEAD and the old source main commit `80df547e00296af6aabffc6889c9b3ea94394c47`. The previous source bundle also contains that old main ref. The existing database backup passed SQLite integrity checking.
+
+The separate safety directory contains binary patches for combined, staged and unstaged IELTS changes, an archive of 24 changed/untracked files, a SHA-256 manifest, restored copies, and the ignored-file inventory. The old IELTS ignored SQLite file is empty and separately copied. Of the 24 files, 18 match the current formal project and six differ; original bytes are in the archive. The comparison manifest records each file. No legacy directory was removed.
