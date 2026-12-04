@@ -1,15 +1,28 @@
 """API router for learner profile, knowledge mastery states, and dashboard summary."""
 
-from fastapi import APIRouter, Depends, Query
+from datetime import date
 
-from app.api.v1.dependencies import get_learning_service
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from app.api.v1.dependencies import get_db, get_learning_service
 from app.api.v1.schemas import (
     DashboardSummaryResponse, EvidenceRevalidationRequest, EvidenceRevalidationResponse,
     KnowledgeStateResponse, LearningHistoryEventResponse,
 )
 from app.application.learning_service import LearningAppService
+from app.application.study_check_in import study_check_in_days
 
 router = APIRouter(tags=["profile"])
+
+
+@router.get("/profile/check-in-days", summary="List dates with a saved practice or review")
+def list_check_in_days(
+    learner_id: str = Query(default="default_learner", min_length=1, max_length=64),
+    utc_offset_minutes: int = Query(default=0, ge=-840, le=840),
+    db: Session = Depends(get_db),
+) -> list[date]:
+    return study_check_in_days(db, learner_id, utc_offset_minutes)
 
 
 @router.post(

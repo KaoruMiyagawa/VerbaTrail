@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from app.content.writing_practice import TASKS, PracticeTask
+from app.content.writing_task_one import TASK_ONE, AcademicChartTask
 
 TASK_ID = "writing-initial-community-land-use"
 TASK_VERSION = "writing-initial-community-land-use-v1"
@@ -75,4 +76,21 @@ def _guided(task: PracticeTask) -> WritingContent:
 
 
 GUIDED_TASKS = {task_id: _guided(TASKS[task_id]) for task_id in GUIDED_FOCUS}
-BY_VERSION = {item.prompt["task_version"]: item for item in (LEGACY, *GUIDED_TASKS.values())}
+
+
+def _academic_chart(task: AcademicChartTask) -> WritingContent:
+    return WritingContent({
+        "task_id": task.task_id, "task_version": task.version, "prompt_id": task.task_id,
+        "prompt_version": task.version, "title": task.chart.title, "text": task.prompt,
+        "instructions": "Write an overview and support your main comparisons with data from the chart.",
+        "suggested_words": 150, "max_characters": MAX_CHARACTERS,
+        "source": "Original VerbaTrail prompt and fictional chart data.",
+        "scope": "Original Academic Task 1-style guided practice.",
+        "checklist": ("Summarise the main features.", "Compare selected details with accurate values and units."),
+        "chart": task.chart.model_dump(mode="json"),
+    }, task.chart.title, task.task_id)
+
+
+ACADEMIC_CHART_TASKS = {task.task_id: _academic_chart(task) for task in TASK_ONE}
+STARTABLE_TASKS = GUIDED_TASKS | ACADEMIC_CHART_TASKS
+BY_VERSION = {item.prompt["task_version"]: item for item in (LEGACY, *STARTABLE_TASKS.values())}

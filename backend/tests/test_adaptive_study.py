@@ -91,6 +91,36 @@ def test_multiple_weaknesses_preserve_candidates_and_distinct_evidence(client, s
     assert start(client, plan)["execution"]["workspace"] == "reading"
 
 
+def test_saved_skill_goal_affects_executable_lesson_without_inventing_a_level(client, migrated_engine):
+    client.put("/api/v1/profile/exam-preparation", json={
+        "exam_variant": "academic", "target_overall_band": 7.5,
+        "target_skill_bands": {"listening": 7.5, "reading": 7.5, "writing": 7.5, "speaking": 8},
+    }).raise_for_status()
+    candidate = choose(decide(client, minutes=5))
+    assert candidate["skill"] == "speaking"
+    assert candidate["goal_reason"] == "结合口语目标 Band 8.0，先收集该科的有效作答证据。"
+    assert candidate["target"] is None
+
+
+def test_lesson_debrief_uses_the_submitted_item_then_opens_its_real_probe(client, migrated_engine):
+    session, payload = run(client, wrong={3: "10:50"})
+    plan = decide(client)
+    task = next(item for item in plan["candidates"]
+                if item["tool"] == "listening_practice" and item["source"]["lesson_id"] == "study-group-workshop")
+    opened = start(client, plan, task)
+    assert sync(client, opened)["result"] is None
+    submitted = client.post(session + "/submit", json=payload).raise_for_status().json()
+    assert opened["execution"]["session_id"] == submitted["session_id"]
+    checked = sync(client, opened)["result"]["teaching"]
+    missed = submitted["results"][2]["question"]
+    assert checked["observation"] == "本组答对 4/5。第 3 题值得回听。你的答案是「10:50」，正确答案是「10:15」。"
+    assert checked["explanation"] == missed["explanation"]
+    next_plan = decide(client)
+    probe = choose(next_plan)
+    assert probe["action"] == "diagnose" and probe["source"]["item_id"] == missed["id"]
+    assert start(client, next_plan)["execution"]["item_id"] == missed["id"]
+
+
 def test_insufficient_diagnosis_executes_full_listening_result_loop(client, migrated_engine):
     session, formal = record_listening_error(client, {3: "10:50"})
     install_clock(client.app, [datetime.now(timezone.utc)])
@@ -211,6 +241,29 @@ def test_writing_execution_pins_transfer_and_waits_for_student_submission(client
     writing.call("POST", "/transfer/submit", {"body": "The first option serves more residents.",
                  "version": transfer["draft"]["version"], "idempotency_key": uuid4().hex})
     assert sync(client, plan)["state"] == "completed"
+
+
+def test_agent_starts_new_writing_on_a_path_that_can_open_a_real_followup(client, migrated_engine):
+    plan = decide(client, minutes=20)
+    task_two = next(item for item in plan["candidates"]
+                    if item["tool"] == "writing_sample" and item["source"]["task_id"] == "working-from-home")
+    opened = start(client, plan, task_two)
+    assert opened["execution"]["workspace"] == "writing-assessment"
+    run_id = opened["execution"]["run_id"]
+    uri = f"/api/v1/assessment-runs/{run_id}/writing"
+    view = client.get(uri).raise_for_status().json()
+    assert view["task_status"] == "in_progress" and sync(client, opened)["result"] is None
+    client.post(uri + "/submit", json={
+        "body": "I favour additional bus services because people need reliable public transport.",
+        "version": view["draft"]["version"], "task_version": view["task_version"],
+        "prompt_version": view["prompt"]["prompt_version"], "prompt_id": view["prompt"]["prompt_id"],
+        "idempotency_key": uuid4().hex,
+    }).raise_for_status()
+    assert sync(client, opened)["result"]["teaching"]["observation"].startswith("已收到你的原文")
+    followup = decide(client, minutes=20)
+    task = choose(followup)
+    assert task["tool"] == "writing_guided" and task["action"] == "diagnose"
+    assert start(client, followup)["execution"]["run_id"] == run_id
 
 
 def test_original_diagnostic_engine_dispatches_a_real_reading_probe(phase4_client):

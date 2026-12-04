@@ -20,6 +20,7 @@ from app.application.writing_practice_service import WritingPracticeConflict, Wr
 from app.application.writing_transfer_service import WritingTransferConflict, WritingTransferService, WritingTransferView
 from app.config import Settings, get_settings
 from app.content import writing_initial_assessment as content
+from app.content.writing_task_one import WritingChart
 from app.content.writing_transfer import MAX_CHARACTERS as MAX_TRANSFER_CHARACTERS
 from app.decision.writing_agent_schemas import MAX_ANSWER_CHARACTERS, WritingAgentSessionView
 from app.decision.writing_evaluation import EvaluationInput, EvaluationView, SourceText, Stage
@@ -232,7 +233,10 @@ def _view(db: Session, run: AssessmentRun, task: AssessmentTask) -> dict:
         "submission": _submission_view(submission),
         "evidence_source": task.evidence_source,
         "evidence_reference": task.evidence_reference,
-        "limitations": content.LIMITATIONS,
+        "limitations": (
+            ["图表核对只比较指定数据点、年份和变化方向，不能确定整体任务完成度或 IELTS 写作分数。"]
+            if assignment and assignment.prompt.get("chart") else content.LIMITATIONS
+        ),
     }
 
 
@@ -263,9 +267,10 @@ def _owned_diagnostic_snapshot(
     if submission is None:
         raise HTTPException(409, "Submit the Writing task before requesting diagnostic evidence.")
     assignment = content.BY_VERSION[submission.task_version]
+    chart = assignment.prompt.get("chart")
     return task.id, build_writing_diagnostic(
         submission, prompt=assignment.prompt["text"], instructions=assignment.prompt["instructions"],
-        response_focus=assignment.response_focus,
+        response_focus=assignment.response_focus, chart=WritingChart.model_validate(chart) if chart else None,
     )
 
 
@@ -447,6 +452,8 @@ def _evaluation(
     if submission is None:
         raise HTTPException(409, "A formal Writing submission is required.")
     assignment = content.BY_VERSION[submission.task_version]
+    if assignment.prompt.get("chart"):
+        raise HTTPException(409, "此图表题使用本地图表核对，可在修订和新图作答后查看。")
     snapshot = build_writing_diagnostic(
         submission, prompt=assignment.prompt["text"], instructions=assignment.prompt["instructions"],
         response_focus=assignment.response_focus,
@@ -507,7 +514,7 @@ def start_writing(
     run, task = _owned(db, run_id, learner_id, write=True)
     assignment = content.LEGACY
     if payload is not None:
-        assignment = content.GUIDED_TASKS.get(payload.task_id)
+        assignment = content.STARTABLE_TASKS.get(payload.task_id)
         if assignment is None:
             raise HTTPException(404, "Writing task was not found.")
         if assignment.prompt["prompt_version"] != payload.prompt_version:

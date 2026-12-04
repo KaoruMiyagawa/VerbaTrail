@@ -125,7 +125,8 @@ class WritingAgentService:
             state = "awaiting_answer" if initial_view.outcome.followup is not None else "stopped"
         return WritingAgentSessionView(
             source=snapshot.source, evidence_version=snapshot.evidence_version, evidence=snapshot.evidence,
-            state=state, model_available=self.model_available,
+            state=state, model_available=self.model_available and snapshot.chart_check is None,
+            chart_check=snapshot.chart_check,
             tokens_charged=sum(charged_writing_tokens(item) for item in decisions.values()),
             tokens_reported=sum(item.model_call.total_tokens for item in decisions.values() if item.model_call),
             tokens_pending_reservation=sum(item.reserved_tokens for item in decisions.values() if item.result is None),
@@ -156,6 +157,8 @@ class WritingAgentService:
         answer_body: str | None = None,
     ) -> WritingAgentSessionView:
         """The router holds the task write lock until the reservation is saved."""
+        if snapshot.chart_check is not None:
+            allow_model = False
         phase = "initial" if question_id is None else "followup"
         decisions = self._decisions(snapshot)
         initial = decisions.get("initial")

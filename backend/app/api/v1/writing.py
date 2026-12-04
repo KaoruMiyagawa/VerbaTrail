@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db
 from app.content.writing_practice import DEFAULT_TASK_ID, MAX_LENGTH, TASKS, QuestionType, Task
+from app.content.writing_task_one import TASK_ONE
 from app.persistence.models import KnowledgeTopic, LearningSession, WritingDraft, WritingRevision, utc_now
 
 router = APIRouter(prefix="/writing", tags=["writing"])
@@ -20,6 +21,19 @@ LEARNER = "default_learner"
 WORD = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*")
 LearnerQuery = Annotated[str, Query(min_length=1, max_length=64)]
 TaskStatus = Literal["not_started", "draft", "submitted"]
+
+
+class AcademicChartCard(BaseModel):
+    task_id: str
+    version: str
+    kind: Literal["line", "bar", "table"]
+    title: str
+
+
+@router.get("/academic-task-1")
+def academic_task_one() -> list[AcademicChartCard]:
+    return [AcademicChartCard(task_id=task.task_id, version=task.version, kind=task.chart.kind, title=task.chart.title)
+            for task in TASK_ONE]
 
 
 class TaskCard(BaseModel):

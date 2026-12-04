@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
+from app.content.writing_task_one import WritingChart
+from app.decision.writing_chart_check import chart_check
 from app.decision.writing_schemas import (
     WritingCandidateHypothesis,
     WritingDiagnosticMethod,
@@ -186,12 +188,39 @@ def _validate_references(proposal: WritingDiagnosticProposal, evidence: list[Wri
             raise ValueError("Writing follow-up cites evidence outside the current submission.")
 
 
+def _chart_proposal(chart, checked, evidence):
+    target = chart.series[0].label
+    anchor = next((item for item in evidence if checked.quote and checked.quote in item.source_reference.quote),
+                  evidence[0])
+    links = [WritingEvidenceLink(evidence_id=anchor.id, relation=EvidenceRelation.NEUTRAL,
+                                reason="Original paragraph used for the chart comparison.")]
+    hypotheses = [
+        WritingHypothesisProposal(id="chart_values", statement="起止数值或年份可能对应错了。",
+            unresolved_question="Which two values in the chart support the comparison?", evidence_links=links),
+        WritingHypothesisProposal(id="chart_expression", statement="数据可能读对了，但变化方向或比较在原文中不够明确。",
+            unresolved_question="How do the two values support the direction stated?", evidence_links=links),
+    ]
+    question = {
+        "conflicting": (f"Find the two values for {target} in the first and last years. Did you copy a value "
+                        "incorrectly, or did the sentence express the wrong direction? Point to the relevant words."),
+        "supported": (f"Your comparison for {target} matches the data. Which two values support it, and how does "
+                      "the direction help explain one of the main features of the chart?"),
+        "unclear": (f"Find the two values for {target} in the first and last years. Quote where you compare them, "
+                    "or explain whether you left that comparison unstated."),
+    }[checked.status]
+    return WritingDiagnosticProposal(hypotheses=hypotheses, followup_suggestions=[WritingFollowupSuggestion(
+        question=question, hypothesis_ids=[item.id for item in hypotheses], evidence_ids=[anchor.id],
+        discriminating_reason="区分数值读取错误、变化方向表述错误和比较还没写清楚。",
+    )])
+
+
 def build_writing_diagnostic(
     submission: AssessmentWritingSubmission,
     *,
     prompt: str,
     instructions: str,
     response_focus: str | None = None,
+    chart: WritingChart | None = None,
     proposer: WritingDiagnosticProposer | None = None,
 ) -> WritingDiagnosticResult:
     """Use a persisted submission whose task linkage, versions and digest were verified by the caller."""
@@ -204,19 +233,23 @@ def build_writing_diagnostic(
     )
     evidence = _extract_evidence(submission.body, source)
     candidate_proposer = proposer if proposer is not None else RuleBasedWritingProposer()
-    proposal = candidate_proposer.propose(WritingDiagnosticContext(prompt, instructions, tuple(evidence), response_focus))
+    checked = chart_check(chart, submission.body) if chart else None
+    proposal = (_chart_proposal(chart, checked, evidence) if chart and checked else
+                candidate_proposer.propose(WritingDiagnosticContext(prompt, instructions, tuple(evidence), response_focus)))
     _validate_references(proposal, evidence)
 
     # A proposal can guide a question. It cannot promote evidence or decide ability.
     return WritingDiagnosticResult(
         source=source,
         evidence_version=EVIDENCE_VERSION,
-        method=(WritingDiagnosticMethod(name="deterministic_rules", version="writing-guided-task-followup-v1")
+        method=(WritingDiagnosticMethod(name="deterministic_rules", version="academic-chart-followup-v1") if checked else
+                WritingDiagnosticMethod(name="deterministic_rules", version="writing-guided-task-followup-v1")
                 if proposer is None and response_focus else candidate_proposer.method),
         evidence=evidence,
         hypotheses=[WritingCandidateHypothesis.model_validate(item.model_dump()) for item in proposal.hypotheses],
         followup_suggestions=proposal.followup_suggestions,
-        unresolved_uncertainties=[
+        chart_check=checked,
+        unresolved_uncertainties=["本地核对只验证一项图表比较。概述质量与其他表述仍需结合全文判断。"] if checked else [
             "No semantic judgment or independent follow-up has established which interpretation fits this response.",
             "A verified quote establishes what was submitted, but does not establish performance or writing ability.",
         ],

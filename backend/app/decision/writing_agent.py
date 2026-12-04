@@ -228,7 +228,8 @@ def rules_outcome(
             item.model_dump() | {"status": "candidate"} for item in snapshot.hypotheses
         ]
         return WritingAgentOutcome(
-            method="deterministic_rules", method_version=FALLBACK_VERSION, fallback_reason=reason,
+            method="deterministic_rules", method_version=snapshot.method.version if snapshot.chart_check else FALLBACK_VERSION,
+            fallback_reason=reason,
             argument_analysis=[], hypotheses=hypotheses,
             followup=snapshot.followup_suggestions[0].model_dump() if followup_limit else None,
             decision_reason=(snapshot.followup_suggestions[0].discriminating_reason
@@ -248,6 +249,13 @@ def rules_outcome(
         }) if item.id in prior.followup.hypothesis_ids else item
         for item in prior.hypotheses
     ]
+    if snapshot.chart_check:
+        return WritingAgentOutcome(
+            method="deterministic_rules", method_version=snapshot.method.version, fallback_reason=reason,
+            argument_analysis=[], hypotheses=hypotheses, followup=None,
+            decision_reason="已保留你的追问回答。现在回到同一张图，用原始数值修订比较。",
+            unresolved_uncertainties=snapshot.unresolved_uncertainties,
+        )
     return WritingAgentOutcome(
         method="deterministic_rules", method_version=FALLBACK_VERSION, fallback_reason=reason,
         argument_analysis=[], hypotheses=hypotheses, followup=None,

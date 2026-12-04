@@ -23,6 +23,22 @@ LEASE = timedelta(minutes=2)
 SKIP_DURATION = timedelta(minutes=30)
 
 
+def follows_lesson(candidate, decision):
+    execution, result = decision.execution or {}, decision.result or {}
+    source = candidate.source
+    if decision.state != "completed" or candidate.action == "review":
+        return False
+    if not any(item["id"] == decision.action_id and item["skill"] == candidate.skill for item in decision.candidates):
+        return False
+    if attempt_id := (result.get("teaching") or {}).get("attempt_id"):
+        if source.get("attempt_id") != attempt_id:
+            return False
+    if source.get("recording_id") and source["recording_id"] == result.get("reference"):
+        return True
+    return any(source.get(key) and source[key] == execution.get(key)
+               for key in ("session_id", "article_id", "run_id", "review_id"))
+
+
 class LocalState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -91,9 +107,17 @@ class AdaptiveStudy:
     def _elapsed(self, row, now):
         return now - self.service._as_utc(row.created_at)
 
-    def observe_ranked(self, payload, *, preferred=(), as_of=None):
+    def observe_ranked(self, payload, *, preferred=(), as_of=None, completed=None):
         memory, options = self._tools(payload).observe()
-        return memory, rank_candidates(options, payload.minutes, memory.learning_goal, preferred, as_of)
+        if completed:
+            options = [item.model_copy(update={
+                "priority": item.priority + 18,
+                "reason": "延续刚才的练习。" + item.reason,
+            }) if follows_lesson(item, completed) else item for item in options]
+        levels = {skill.skill_id: {event.evidence_type for event in skill.evidence
+                                   if event.evidence_validity == "eligible" and event.assessment_status == "observed"}
+                  for skill in memory.skills}
+        return memory, rank_candidates(options, payload.minutes, memory.learning_goal, preferred, as_of, levels)
 
     def decide(self, payload, *, allowed_ids=None, preferred=(), as_of=None):
         # Reuse R1's idempotent reconciliation and release its write transaction.
@@ -116,14 +140,15 @@ class AdaptiveStudy:
             if self._elapsed(active, now) < LEASE:
                 return active
             self._set_rules(active, "interrupted")
-        _, ranked = self.observe_ranked(payload, preferred=preferred, as_of=as_of)
+        completed = next((row for row in recent if row.state == "completed"), None)
+        _, ranked = self.observe_ranked(payload, preferred=preferred, as_of=as_of or now.date(), completed=completed)
         skipped = {row.action_id or row.selected_id for row in recent if row.state == "skipped"
                    and row.result and now.isoformat() < row.result.get("until", "")}
         candidates = [candidate for candidate in ranked if candidate.id not in skipped
                       and (allowed_ids is None or candidate.id in allowed_ids)][:16]
         if (active and active.state == "recommended" and active.minutes == payload.minutes
                 and active.allow_model == payload.allow_model
-                and [item["id"] for item in active.candidates] == [item.id for item in candidates]):
+                and [StudyCandidate.model_validate(item) for item in active.candidates] == candidates):
             return active
         if active:
             active.state = "superseded"
@@ -177,7 +202,8 @@ class AdaptiveStudy:
                 user_prompt=json.dumps(source, separators=(",", ":"))), StudyChoice)
             choice = StudyChoice.model_validate(response.parsed_output)
             usage = max(response.usage.total_tokens, response.usage.prompt_tokens + response.usage.completion_tokens)
-            audit = {"reported_tokens": usage, "attempts": response.attempt_count, "criterion": choice.criterion}
+            audit = {"reported_tokens": usage, "attempts": response.attempt_count, "criterion": choice.criterion,
+                     "latency_ms": response.latency_ms, "model": response.model_name}
             selected = next((candidate for candidate in comparable if candidate.id == choice.candidate_id), None)
             if selected is None:
                 failure = "candidate_rejected"

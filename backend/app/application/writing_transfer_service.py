@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.application.writing_diagnostic_service import matches_submission_reference
 from app.content.writing_initial_assessment import BY_VERSION
-from app.content.writing_transfer import CATALOG, GUIDED_CATALOG, WritingTransferTask
+from app.content.writing_transfer import ACADEMIC_CHART_CATALOG, CATALOG, GUIDED_CATALOG, WritingTransferTask
 from app.decision.writing_agent_schemas import WritingAspect
+from app.decision.writing_chart_check import ChartCheck, ChartComparison, chart_check, compare_chart_checks
 from app.decision.writing_practice import WORD, WritingPracticePlan
 from app.persistence.models import (
-    AssessmentWritingDiagnosticDecision,
+    AssessmentRun, AssessmentTask, AssessmentWritingDiagnosticDecision,
     AssessmentWritingPractice,
     AssessmentWritingPracticeRevision,
     AssessmentWritingSubmission,
@@ -52,6 +53,8 @@ class WritingTransferObservation(BaseModel):
     assessment_sufficient: Literal[False] = False
     ability_evidence_valid: Literal[False] = False
     ability_conclusion: None = None
+    chart_check: ChartCheck | None = None
+    chart_comparison: ChartComparison | None = None
 
 
 class TransferDraftView(BaseModel):
@@ -95,6 +98,19 @@ class WritingTransferComparisonContext(BaseModel):
     original: TransferComparisonText
     revision: TransferComparisonText
     transfer: TransferComparisonText
+
+
+def seen_chart_materials(db: Session, learner_id: str) -> set[str]:
+    versions = {item.content_version: item.material_id for item in ACADEMIC_CHART_CATALOG}
+    initial = db.scalars(select(AssessmentTask.content_version).join(AssessmentRun).where(
+        AssessmentRun.learner_id == learner_id, AssessmentTask.skill_id == "writing",
+        AssessmentTask.content_version.in_(versions),
+    ))
+    transfers = db.scalars(select(AssessmentWritingTransfer.material_id).where(
+        AssessmentWritingTransfer.learner_id == learner_id,
+        AssessmentWritingTransfer.material_id.in_(versions.values()),
+    ))
+    return {versions[version] for version in initial} | set(transfers)
 
 
 def _utc(value: datetime) -> datetime:
@@ -191,11 +207,16 @@ class WritingTransferService:
         return row
 
     def _seen_materials(self) -> set[str]:
+        if self.content.prompt.get("chart"):
+            return seen_chart_materials(self.db, self.learner_id)
         return set(self.db.scalars(select(AssessmentWritingTransfer.material_id).where(
             AssessmentWritingTransfer.learner_id == self.learner_id,
         )))
 
     def _candidates(self, plan):
+        if plan.chart:
+            return sorted((task for task in ACADEMIC_CHART_CATALOG if task.topic_id != self.content.topic_id),
+                          key=lambda task: task.chart.kind != plan.chart.kind)
         catalog = GUIDED_CATALOG if self.content.response_focus or plan.aspect == "task_alignment" else CATALOG
         return [task for task in catalog if task.aspect == plan.aspect
                 and task.topic_id != self.content.topic_id
@@ -242,6 +263,8 @@ class WritingTransferService:
                     raise
                 continue
             return self._view(assignment, None)
+        if plan.chart:
+            raise WritingTransferConflict("这些图表都已向你展示，暂无未见过的新图可供验证。")
         if require_fresh:
             raise WritingTransferConflict("No unseen Writing transfer material is available.")
         assignment = assign(candidates[0], True)
@@ -324,12 +347,21 @@ class WritingTransferService:
             raise WritingTransferConflict("The transfer draft version changed. Read the latest draft.")
 
         text_for_paragraphs = body.replace("\r\n", "\n").replace("\r", "\n")
+        task = WritingTransferTask.model_validate(assignment.task_snapshot)
+        checked, comparison = None, None
+        if task.chart:
+            plan, revision, _ = self._basis(assignment.practice_revision_id)
+            checked = chart_check(task.chart, body)
+            if plan.chart and not assignment.repeated_exposure:
+                comparison = compare_chart_checks(chart_check(plan.chart, self.source.body),
+                                                  chart_check(plan.chart, revision.body), checked)
         observation = WritingTransferObservation(
-            target=WritingTransferTask.model_validate(assignment.task_snapshot).aspect,
+            target=task.aspect,
             word_count=len(WORD.findall(body)),
             paragraph_count=sum(bool(part.strip()) for part in re.split(r"\n[^\S\n]*\n", text_for_paragraphs)),
             repeated_exposure=assignment.repeated_exposure,
             evidence_validity="repeated_exposure" if assignment.repeated_exposure else "not_evaluated",
+            chart_check=checked, chart_comparison=comparison,
         )
         response = AssessmentWritingTransferResponse(
             transfer_id=assignment.id, body=body, body_sha256=_digest(body), base_version=version,

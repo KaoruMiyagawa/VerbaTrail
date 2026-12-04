@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.content.writing_task_one import TASK_ONE, WritingChart
 from app.decision.writing_agent_schemas import WritingAspect
 
 CATALOG_VERSION = "writing-independent-transfer-v1"
@@ -24,6 +25,7 @@ class WritingTransferTask(BaseModel):
     source: Literal["Original VerbaTrail Writing transfer material"] = "Original VerbaTrail Writing transfer material"
     catalog_version: str = CATALOG_VERSION
     max_characters: int = MAX_CHARACTERS
+    chart: WritingChart | None = None
 
 
 CATALOG = (
@@ -99,4 +101,15 @@ GUIDED_CATALOG = tuple(
     )
     for material_id, topic_id, title, material in GUIDED_MATERIALS
     for aspect, prompt in GUIDED_PROMPTS.items()
+)
+
+ACADEMIC_CHART_CATALOG = tuple(
+    WritingTransferTask(
+        task_id=f"writing-transfer-{item.task_id}", content_version=item.version,
+        material_id=item.task_id, topic_id=item.task_id, aspect="task_alignment",
+        title=item.chart.title, material="Figures are from an original fictional dataset.",
+        prompt=(item.prompt + f" Include a comparison of {item.chart.series[0].label} across the first and last years."),
+        chart=item.chart, catalog_version="academic-chart-transfer-v1",
+    )
+    for item in TASK_ONE
 )

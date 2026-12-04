@@ -6,13 +6,16 @@ from fastapi import HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.api.v1 import assessment_writing, listening, reading_practice, writing
+from app.api.v1 import assessment_runs, assessment_writing, listening, reading_practice, writing
 from app.api.v1.learner_model import learner_model
 from app.api.v1.listening_tutorial import Tutorial
 from app.application.cross_skill_review import CrossSkillReview, exposed_review_keys
 from app.application.diagnostic_service import DiagnosticAppService
 from app.application.evidence_validity import evidence_status
 from app.content.speaking_practice import BY_VERSION
+from app.content.writing_initial_assessment import ACADEMIC_CHART_TASKS, BY_VERSION as WRITING_CONTENT, GUIDED_TASKS
+from app.decision.writing_chart_check import COMPARISON_MESSAGES
+from app.application.writing_transfer_service import seen_chart_materials
 from app.decision.adaptive_study import StudyCandidate
 from app.decision.matching_headings import attempt_protocol, supported_protocol
 from app.evaluation.reading_error_taxonomy import TAXONOMY_VERSION
@@ -23,6 +26,12 @@ from app.persistence.models import (
 )
 
 SAFE_ID = r"^[A-Za-z0-9_-]+$"
+
+
+def lesson_result(reference, summary, observation, explanation=None, *, quote=None, attempt_id=None, outcome="completed"):
+    return {"outcome": outcome, "reference": reference, "summary": summary, "teaching": {
+        "observation": observation, "explanation": explanation, "quote": quote, "attempt_id": attempt_id,
+    }}
 
 
 class LocalSpeakingState(BaseModel):
@@ -219,12 +228,18 @@ class StudyTools:
             if not action:
                 continue
             rows = self._related(memory, "writing", source)
-            yield self._candidate("writing", action, "writing_guided", {"diagnose": "核对原作文的表达意图",
-                "practice": "继续写作专项修订", "transfer": "开始独立写作新题"}[action],
+            assignment = WRITING_CONTENT.get(task.content_version)
+            chart = assignment and "chart" in assignment.prompt
+            titles = ({"diagnose": "核对原文中的图表比较", "practice": "用图中数据修订比较", "transfer": "独立描述一张新图"}
+                      if chart else {"diagnose": "核对原作文的表达意图", "practice": "继续写作专项修订",
+                                     "transfer": "开始独立写作新题"})
+            yield self._candidate("writing", action, "writing_guided", titles[action],
+                "沿用这篇图表报告的可核对证据，继续对应教学阶段。" if chart else
                 "已有正式原文和固定的指导记录，可延续同一任务的教学流程。", 5 if action == "diagnose" else 10,
                 {"diagnose": 79, "practice": 88, "transfer": 92}[action] + self._strength(rows),
                 {"run_id": task.run_id, "original_id": source,
-                 "turn": "initial" if action == "diagnose" and not initial else "followup" if action == "diagnose" else action}, rows)
+                 "turn": "initial" if action == "diagnose" and not initial else "followup" if action == "diagnose" else action}
+                | ({"format": "academic_chart"} if chart else {}), rows)
 
     def _speaking_tasks(self):
         for recording in self._speaking_records():
@@ -272,7 +287,29 @@ class StudyTools:
                     "上次独立作答未通过。换一篇原文补充证据，以便重新区分可能的原因。" if retry else
                     "已发布的未作答原文可用于收集阅读证据。", 8,
                     76 if retry else 48 if not by_skill["reading"].has_learning_record else 36, {"article_id": article["id"]}, retry)
+        explored = set(self.db.scalars(select(AssessmentTask.content_version).join(AssessmentRun).where(
+            AssessmentRun.learner_id == self.learner, AssessmentTask.skill_id == "writing",
+            AssessmentTask.content_version.is_not(None))).all())
+        if (memory.learning_goal or {}).get("exam_variant") in (None, "academic"):
+            seen_charts = seen_chart_materials(self.db, self.learner)
+            fresh = [item for key, item in ACADEMIC_CHART_TASKS.items() if key not in seen_charts]
+            for item in fresh[:2]:
+                prompt = item.prompt
+                yield self._candidate("writing", "collect_evidence", "writing_sample", f"Academic Task 1 · {item.title}",
+                    "先写一份图表报告。老师会用原文和数据核对比较，再安排修订和独立新图。",
+                    12, 52 if not by_skill["writing"].has_learning_record else 39,
+                    {"task_id": prompt["task_id"], "prompt_version": prompt["prompt_version"], "format": "academic_chart"})
         for card in writing.list_tasks(self.db, self.learner):
+            guided = GUIDED_TASKS.get(card.task_id)
+            if guided and card.status == "not_started":
+                prompt = guided.prompt
+                if prompt["task_version"] not in explored:
+                    yield self._candidate("writing", "collect_evidence", "writing_sample", card.title,
+                        "先保留一份 Task 2 原文，再围绕立场、理由与题目的关系做追问和修订。",
+                        12, 49 if not by_skill["writing"].has_learning_record else 37,
+                        {"task_id": card.task_id, "prompt_version": prompt["prompt_version"]})
+                else:
+                    continue
             if card.status != "submitted":
                 yield self._candidate("writing", "collect_evidence", "writing_practice", card.title,
                     "有可继续的写作草稿。" if card.status == "draft" else "从未提交的原创写作题收集表达样本。", 12,
@@ -348,6 +385,12 @@ class StudyTools:
         if tool == "writing_practice":
             result = writing.open_session(writing.OpenRequest(learner_id=learner, task_id=s["task_id"]), db)
             return {"workspace": "writing", "task_id": s["task_id"], "session_id": result.session_id}
+        if tool == "writing_sample":
+            run = assessment_runs.create_run(assessment_runs.CreateRun(
+                learner_id=learner, idempotency_key=f"agent-writing-{decision_id}"), db)
+            assignment = assessment_writing.StartInput(task_id=s["task_id"], prompt_version=s["prompt_version"])
+            assessment_writing.start_writing(run.run_id, assignment, learner, db)
+            return {"workspace": "writing-assessment", "run_id": run.run_id}
         if tool == "assessment_resume":
             return {"workspace": "assessment", "run_id": s["run_id"], "skill": candidate.skill}
         if tool in {"speaking_tutor", "speaking_prompt"}:
@@ -365,39 +408,72 @@ class StudyTools:
             if item.evidence_validity_status != "eligible":
                 return {"outcome": "blocked", "summary": "复习的来源证据当前不可用。"}
             if tool == "start_review" and item.status == "completed":
-                return {"outcome": item.review_outcome or "completed", "reference": item.id,
-                        "summary": "已读取服务端保存的独立复习结果。"}
+                outcome = item.review_outcome
+                observation = {
+                    "passed_delayed": "你在到期后的独立新题上用对了这项方法。",
+                    "failed": "这次独立复习没做对。接下来用补救练习找回这项方法。",
+                }.get(outcome, "这次已完成复习，目前证据还不足以判断保持情况。")
+                return lesson_result(item.id, "已保存独立复习结果。", observation, outcome=outcome or "completed")
             if tool == "review_remediation" and item.remediation_feedback:
-                return {"outcome": "completed", "reference": item.id, "summary": "已保存补救训练作答。"}
+                return lesson_result(item.id, "已保存补救训练作答。", "你已经尝试了这项补救练习。",
+                                     item.remediation_feedback)
         elif tool == "listening_practice":
             view = listening.get_session(execution["session_id"], learner, db)
             if view["status"] == "completed":
-                return {"outcome": "completed", "reference": view["session_id"],
-                        "summary": f"已完成听力正式作答，客观评分 {view['score']}。"}
+                attempts = listening._attempts(db, view["session_id"])
+                misses = [row for row in view["results"] if not row["is_correct"] and
+                          evidence_status(db, "attempt", attempts[row["question"]["id"]].id) == "eligible"]
+                first = next((row for row in misses if row["tutorial_available"]), misses[0] if misses else None)
+                score = f"本组答对 {view['score']}/{len(view['results'])}。"
+                summary = f"已完成听力正式作答，客观评分 {view['score']}。"
+                if first:
+                    question = first["question"]
+                    selected = listening.display_answer(first["submitted_answer"])
+                    correct = listening.display_answer(question["correct_answer"])
+                    observation = score + f"第 {question['number']} 题值得回听。你的答案是「{selected}」，正确答案是「{correct}」。"
+                    return lesson_result(view["session_id"], summary, observation,
+                        question["explanation"], attempt_id=attempts[question["id"]].id)
+                return lesson_result(view["session_id"], summary, score)
         elif tool == "listening_tutorial":
             tutor = Tutorial(db, s["session_id"], s["item_id"], learner)
             state = tutor.view() if tutor.record else None
             if state:
                 if candidate.action == "diagnose" and state["probe"]["answer"] is not None:
-                    return {"outcome": "completed", "reference": source_attempt, "summary": "已保存听力区分性追问。"}
+                    probe = state["probe"]
+                    report = next((choice["label"] for choice in probe["choices"] if choice["id"] == probe["answer"]), "")
+                    return lesson_result(source_attempt, "已保存听力追问。",
+                        f"你的回听判断是「{report.rstrip('。')}」。接下来用同类题核对这个线索。", state["source"]["explanation"])
                 stage = state.get(candidate.action)
                 if stage and "feedback" in stage:
-                    correct = stage["feedback"]["is_correct"]
-                    return {"outcome": "passed" if correct else "failed", "reference": stage["id"],
-                            "summary": "已读取听力专项作答的客观结果。"}
+                    feedback = stage["feedback"]
+                    correct = feedback["is_correct"]
+                    return lesson_result(stage["id"], "已保存本次听力教学作答。",
+                        "这道练习答对了。" if correct else "这道练习还没答对，先对照录音中的关键信息。",
+                        feedback["explanation"], quote=feedback["transcript"], outcome="passed" if correct else "failed")
         elif tool == "reading_article":
             view = reading_practice.get_article(s["article_id"], learner, db)
-            if view["result"]:
-                return {"outcome": "completed", "reference": view["result"]["session_id"],
-                        "summary": "已保存正式阅读答案和逐题证据。"}
+            if result := view["result"]:
+                first = next((row for row in result["items"] if not row["is_correct"]
+                              and evidence_status(db, "attempt", row["attempt_id"]) == "eligible"), None)
+                observation = f"本组答对 {result['correct_count']}/{result['total_count']}。"
+                summary = "已保存正式阅读答案和逐题证据。"
+                if first:
+                    return lesson_result(result["session_id"], summary,
+                        observation + f"先对照第 {first['number']} 题的原文线索。", first["explanation"],
+                        quote=first["evidence"]["quote"], attempt_id=first["attempt_id"])
+                return lesson_result(result["session_id"], summary, observation)
         elif tool == "reading_tutorial":
             state = reading_practice.get_tutorial(s["article_id"], s["item_id"], learner, db)
             if state:
                 for entry in state["answers"]:
                     if str(entry["question"]["turn"]) == s["turn"]:
-                        return {"outcome": "completed" if candidate.action == "diagnose" else
-                                "passed" if entry["is_correct"] else "failed", "reference": state["case_id"],
-                                "summary": "已保存原有阅读教学阶段的作答。"}
+                        if candidate.action == "diagnose":
+                            observation, outcome = "已记录你选择的原文依据，老师会据此选择接下来的练习。", "completed"
+                        else:
+                            observation, outcome = (("你在这道题里找到了支持答案的证据。", "passed") if entry["is_correct"]
+                                                    else ("这道题还没答对。回到原文，核对你选用的证据。", "failed"))
+                        return lesson_result(state["case_id"], "已保存阅读教学作答。", observation,
+                                             entry.get("explanation"), outcome=outcome)
         elif tool == "diagnostic_engine":
             answer = db.scalar(select(Attempt).join(LearningSession).where(
                 LearningSession.id == s["session_id"], LearningSession.learner_id == learner,
@@ -411,6 +487,16 @@ class StudyTools:
                 .order_by(WritingRevision.submitted_at.desc()).limit(1))
             if saved:
                 return {"outcome": "completed", "reference": saved.id, "summary": "学生已确认提交写作。"}
+        elif tool == "writing_sample":
+            view = assessment_writing.get_writing(execution["run_id"], learner, db)
+            if submitted := view["submission"]:
+                if view["prompt"].get("chart"):
+                    _, snapshot = assessment_writing._owned_diagnostic_snapshot(db, execution["run_id"], learner)
+                    checked = snapshot.chart_check
+                    return lesson_result(submitted["submission_id"], "已保存图表报告。",
+                        checked.observation, checked.explanation, quote=checked.quote)
+                return lesson_result(submitted["submission_id"], "已收到本次写作。",
+                    f"已收到你的原文，共 {submitted['word_count']} 词。接下来选一处与你的立场或理由有关的文字来核对。")
         elif tool == "writing_guided":
             if evidence_status(db, "assessment_writing_submission", s["original_id"]) != "eligible":
                 return {"outcome": "blocked", "summary": "写作教学的正式原文需要复核。"}
@@ -419,27 +505,51 @@ class StudyTools:
                     AssessmentWritingDiagnosticDecision.submission_id == s["original_id"])).all()}
                 initial = rows.get("initial")
                 closed = rows.get("followup") or (initial if initial and initial.result and not initial.result.get("followup") else None)
-                saved_id = closed.id if closed and closed.result else None
+                if closed and closed.result:
+                    clarification = closed.result.get("clarification") or {}
+                    return lesson_result(closed.id, "已保存本次写作诊断。",
+                        clarification.get("interpretation") or closed.result["decision_reason"],
+                        (closed.result.get("training_suggestion") or {}).get("suggestion"),
+                        quote=clarification.get("excerpt"))
             elif candidate.action == "practice":
                 practice = assessment_writing._practice(db, s["run_id"], learner).read()
-                saved_id = practice.revision.id if practice and practice.revision else None
+                if practice and practice.revision:
+                    revision = practice.revision
+                    if checked := revision.feedback.chart_check:
+                        return lesson_result(revision.id, "已保存图表比较修订。",
+                            checked.observation, checked.explanation, quote=checked.quote)
+                    changed = "与原文有改动" if revision.feedback.text_changed else "与对照的原文片段相同"
+                    return lesson_result(revision.id, "已保存本次写作修订。",
+                        f"修订稿{changed}。", revision.feedback.next_step_reason)
             else:
                 with assessment_writing._transfer(db, s["run_id"], learner) as transfer:
                     state = transfer.read()
-                    saved_id = state.response.id if state and state.response else None
-            if saved_id:
-                return {"outcome": "completed", "reference": saved_id, "summary": "已有正式写作教学记录。"}
+                    if state and state.response:
+                        observation = state.response.observation
+                        if checked := observation.chart_check:
+                            return lesson_result(state.response.id, "已保存独立新图作答。",
+                                COMPARISON_MESSAGES.get(observation.chart_comparison, checked.observation),
+                                checked.explanation, quote=checked.quote,
+                                outcome="failed" if checked.status == "conflicting" else "completed")
+                        return lesson_result(state.response.id, "已保存独立写作新题。",
+                            "新题已经独立提交。本次记录需要语义评价才能判断能否迁移。")
         elif tool == "speaking_prompt":
             recorded = next((row for row in self._speaking_records() if row.prompt_id == s["prompt_id"]
                 and row.prompt_version == s["version"] and self.service._as_utc(row.completed_at) >= started_at), None)
             if recorded:
-                return {"outcome": "completed", "reference": recorded.recording_id, "summary": "已登记本机口语练习编号。"}
+                return lesson_result(recorded.recording_id, "已登记你的口语作答。",
+                    "已经记录本次作答。先回听并核对本机逐字稿，再讨论表达内容。")
         elif tool == "speaking_tutor":
             stage = self.local.get(s["recording_id"])
             order = ["review", "diagnose", "practice", "transfer", "finished"]
             if stage in order and order.index(stage) > order.index(s["stage"]):
-                return {"outcome": "completed", "reference": s["recording_id"],
-                        "summary": "本机教学已推进。这里使用阶段记录，没有语音评分。"}
+                observation = {
+                    "review": "逐字稿已经在本机核对。接下来回听对应片段，确认表达线索是否来自原话。",
+                    "diagnose": "追问已在本机作答。专项重述会沿用这次选定的表达重点。",
+                    "practice": "已保留原录音与重述。接下来换一个主题，独立练习同一表达重点。",
+                    "transfer": "已保存独立新题录音，可以回听对照表达变化。",
+                }[s["stage"]]
+                return lesson_result(s["recording_id"], "已保存本机教学进度。", observation)
             if stage == "missing":
                 return {"outcome": "blocked", "summary": "本机已无可用的关联录音。"}
         elif tool == "assessment_resume":

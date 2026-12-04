@@ -5,10 +5,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.content.writing_task_one import WritingChart
 from app.decision.writing_agent_schemas import (
     WritingAgentEvidenceLink, WritingAgentHypothesis, WritingAgentOutcome, WritingAspect,
 )
 from app.decision.writing_schemas import NonBlank, WritingDiagnosticResult, WritingEvidence
+from app.decision.writing_chart_check import ChartCheck, chart_check
 from app.domain.enums import EvidenceRelation
 
 MAX_REVISION_CHARACTERS = 4000
@@ -71,6 +73,7 @@ class WritingPracticePlan(BaseModel):
     unresolved_uncertainties: list[str]
     anchor: WritingEvidence
     diagnostic_excerpt: str | None = None
+    chart: WritingChart | None = None
 
 
 def _focus(hypothesis: WritingAgentHypothesis) -> WritingAspect | None:
@@ -84,7 +87,23 @@ def select_writing_practice(
     decision_id: str,
     task_prompt: str,
     questioned_hypotheses: list[str],
+    chart: WritingChart | None = None,
 ) -> WritingPracticePlan:
+    if chart and snapshot.chart_check:
+        checked = snapshot.chart_check
+        anchor = next((item for item in snapshot.evidence if checked.quote and checked.quote in item.source_reference.quote),
+                      snapshot.evidence[0])
+        return WritingPracticePlan(
+            version="academic-chart-revision-v1", evidence_version=snapshot.evidence_version,
+            decision_id=decision_id, diagnostic_method=outcome.method, diagnostic_method_version=outcome.method_version,
+            aspect="task_alignment", title="用两处数据修订比较", task_prompt=task_prompt,
+            instructions=(f"Revise the comparison for {chart.series[0].label}. Write one sentence naming the series "
+                          "and linking the first and last values to their years. Use the direction the data shows."),
+            selection_reason=checked.observation, new_evidence="一处有图表依据的起止比较",
+            evaluation_boundary="本次核对只检查指定比较中的年份、数值和方向。",
+            focus_hypothesis_id=None, hypotheses=[], unresolved_uncertainties=snapshot.unresolved_uncertainties,
+            anchor=anchor, diagnostic_excerpt=checked.quote, chart=chart,
+        )
     essay = {item.id: item for item in snapshot.evidence}
     candidates = [
         item for item in outcome.hypotheses
@@ -185,6 +204,7 @@ class WritingRevisionFeedback(WritingRevisionFeedbackProposal):
     observations: list[RevisionObservation]
     text_changed: bool
     capability_evidence_valid: Literal[False] = False
+    chart_check: ChartCheck | None = None
 
 
 def build_revision_feedback(
@@ -194,6 +214,13 @@ def build_revision_feedback(
     proposal: WritingRevisionFeedbackProposal | dict | None = None,
 ) -> WritingRevisionFeedback:
     original = plan.anchor.source_reference.quote
+    if plan.chart:
+        checked = chart_check(plan.chart, body)
+        return _feedback(plan, body, WritingRevisionFeedbackProposal(
+            changes=[], hypothesis_evidence=[], unresolved_uncertainties=plan.unresolved_uncertainties,
+            next_step="independent_transfer" if checked.status == "supported" else "insufficient_evidence",
+            next_step_reason="换一张未见过的图，独立完成同类比较。",
+        ), "deterministic_comparison").model_copy(update={"chart_check": checked})
     if proposal is not None:
         proposal = WritingRevisionFeedbackProposal.model_validate(proposal)
         valid_hypotheses = {item.id for item in plan.hypotheses}

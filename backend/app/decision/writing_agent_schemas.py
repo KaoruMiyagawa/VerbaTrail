@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.decision.writing_chart_check import ChartCheck
 from app.decision.writing_schemas import (
     NonBlank,
     WritingEvidence,
@@ -131,6 +132,7 @@ class WritingAgentSessionView(BaseModel):
     evidence_version: str
     evidence: list[WritingEvidence]
     state: Literal["not_started", "processing", "awaiting_answer", "stopped"]
+    chart_check: ChartCheck | None = None
     model_available: bool
     token_budget: int
     tokens_charged: int

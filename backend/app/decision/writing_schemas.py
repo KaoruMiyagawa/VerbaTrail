@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.decision.writing_chart_check import ChartCheck
 from app.domain.enums import EvidenceRelation, HypothesisStatus, UncertaintyLevel
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -91,6 +92,7 @@ class WritingDiagnosticResult(BaseModel):
     followup_suggestions: list[WritingFollowupSuggestion]
     uncertainty_level: Literal[UncertaintyLevel.INSUFFICIENT_EVIDENCE] = UncertaintyLevel.INSUFFICIENT_EVIDENCE
     unresolved_uncertainties: list[str]
+    chart_check: ChartCheck | None = None
     response_performance: Literal["not_assessed"] = "not_assessed"
     ability_inference: Literal["not_supported"] = "not_supported"
     ability_evidence_valid: Literal[False] = False
