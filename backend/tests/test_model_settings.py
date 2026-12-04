@@ -180,3 +180,47 @@ def test_recent_and_model_calls_sort_by_created_at_descending(tmp_path, monkeypa
         all_calls = client.get("/api/v1/model-settings/calls").json()
         assert [item["model"] for item in all_calls[:2]] == ["newer-model", "older-model"]
     get_settings.cache_clear()
+
+
+def test_managed_gateway_mode_requires_no_user_api_key_and_sends_install_id(tmp_path, monkeypatch, test_settings):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("MANAGED_GATEWAY_URL", "https://gateway.example.invalid/v1")
+    monkeypatch.setenv("MANAGED_GATEWAY_MODEL", "deepseek-chat")
+    get_settings.cache_clear()
+    from app.api.v1 import model_settings
+
+    captured: dict = {}
+
+    class FakeManagedProvider:
+        def __init__(self, *, install_id, base_url, model_name, **kwargs):
+            captured["install_id"] = install_id
+            captured["base_url"] = base_url
+            captured["model_name"] = model_name
+
+        def generate_structured(self, request, schema):
+            return ModelResponse(parsed_output=schema(ok=True), raw_json={"ok": True},
+                provider_name="managed_gateway", model_name=captured["model_name"],
+                prompt_version=request.prompt_version,
+                usage=TokenUsage(prompt_tokens=2, completion_tokens=1), redacted_summary="ok")
+
+    monkeypatch.setattr(model_settings, "ManagedGatewayProvider", FakeManagedProvider)
+    app = create_app(test_settings)
+    with TestClient(app) as client:
+        saved = client.put("/api/v1/model-settings", json={"access_mode": "managed"})
+        assert saved.status_code == 200, saved.text
+        body = saved.json()
+        assert body["access_mode"] == "managed"
+        assert body["managed_gateway_configured"] is True
+        assert body["has_api_key"] is False
+        assert body["enabled"] is True
+
+        ping = client.post("/api/v1/model-settings/test")
+        assert ping.status_code == 200, ping.text
+        assert captured["base_url"] == "https://gateway.example.invalid/v1"
+        assert len(captured["install_id"]) == 36
+
+        offline = client.put("/api/v1/model-settings", json={"access_mode": "offline"})
+        assert offline.status_code == 200
+        assert offline.json()["access_mode"] == "offline"
+        assert offline.json()["enabled"] is False
+    get_settings.cache_clear()

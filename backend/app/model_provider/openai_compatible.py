@@ -89,6 +89,7 @@ class OpenAICompatibleProvider:
         max_tokens_per_call: int | None = None,
         allow_remote_calls: bool | None = None,
         require_api_key: bool = True,
+        extra_headers: dict[str, str] | None = None,
         http_client: httpx.Client | None = None,
         settings: Settings | None = None,
     ) -> None:
@@ -118,6 +119,7 @@ class OpenAICompatibleProvider:
             else resolved.allow_remote_model_calls
         )
         self.require_api_key = require_api_key
+        self._extra_headers = dict(extra_headers or {})
         self._http_client = http_client
 
     def is_configured(self) -> bool:
@@ -155,7 +157,7 @@ class OpenAICompatibleProvider:
             )
 
         endpoint = self._build_endpoint()
-        headers: dict[str, str] = {"Content-Type": "application/json"}
+        headers: dict[str, str] = {"Content-Type": "application/json", **self._extra_headers}
         if self._api_key.strip():
             headers["Authorization"] = f"Bearer {self._api_key.strip()}"
 
@@ -304,3 +306,14 @@ class OllamaProvider(OpenAICompatibleProvider):
         kwargs.setdefault("base_url", "http://127.0.0.1:11434/v1")
         kwargs.setdefault("require_api_key", False)
         super().__init__(**kwargs)
+
+
+class ManagedGatewayProvider(OpenAICompatibleProvider):
+    """Zero-config managed cloud proxy adapter authenticated by anonymous install ID."""
+
+    def __init__(self, *, install_id: str, **kwargs: Any) -> None:
+        kwargs.setdefault("provider_name", "managed_gateway")
+        kwargs.setdefault("require_api_key", False)
+        headers = dict(kwargs.pop("extra_headers", None) or {})
+        headers["X-VerbaTrail-Install-Id"] = install_id
+        super().__init__(extra_headers=headers, **kwargs)

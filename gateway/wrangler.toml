@@ -1,0 +1,15 @@
+name = "verbatrail-gateway"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+UPSTREAM_BASE_URL = "https://api.deepseek.com/v1"
+ALLOWED_MODELS = "deepseek-chat"
+DAILY_DEVICE_LIMIT = "10"
+DAILY_IP_LIMIT = "30"
+
+# 部署前请先运行: npx wrangler kv namespace create QUOTA_KV
+# 然后把返回的 id 填到下面并取消注释：
+# [[kv_namespaces]]
+# binding = "QUOTA_KV"
+# id = "replace-with-your-kv-namespace-id"

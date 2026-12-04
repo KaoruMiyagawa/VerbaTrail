@@ -4,6 +4,7 @@ import ctypes
 import json
 import logging
 import os
+import uuid
 from ctypes import wintypes
 from pathlib import Path
 
@@ -102,8 +103,33 @@ def effective_settings(base: Settings) -> Settings:
     return base.model_copy(update=values)
 
 
+def get_or_create_install_id() -> str:
+    path = _path().parent / "install-id.txt"
+    try:
+        existing = path.read_text(encoding="utf-8").strip()
+        if existing:
+            uuid.UUID(existing)
+            return existing
+    except (FileNotFoundError, ValueError, OSError):
+        pass
+    install_id = str(uuid.uuid4())
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(install_id, encoding="utf-8")
+    except OSError as exc:
+        logger.warning("Could not persist VerbaTrail install_id: %s", exc)
+    return install_id
+
+
 def safe_view(settings: Settings) -> dict:
-    return {"base_url": settings.model_base_url, "model_name": settings.model_name,
-            "enabled": settings.allow_remote_model_calls, "has_api_key": bool(settings.model_api_key),
-            "token_budget": settings.adaptive_study_daily_token_budget,
-            "per_call_tokens": settings.model_max_tokens_per_call}
+    return {
+        "access_mode": settings.model_access_mode,
+        "managed_gateway_configured": bool(settings.managed_gateway_url.strip()),
+        "managed_gateway_model": settings.managed_gateway_model,
+        "base_url": settings.model_base_url,
+        "model_name": settings.model_name,
+        "enabled": settings.allow_remote_model_calls,
+        "has_api_key": bool(settings.model_api_key),
+        "token_budget": settings.adaptive_study_daily_token_budget,
+        "per_call_tokens": settings.model_max_tokens_per_call,
+    }

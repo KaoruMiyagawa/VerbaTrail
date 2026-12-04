@@ -40,7 +40,19 @@ class Settings(BaseSettings):
         validation_alias="DATABASE_URL",
     )
 
-    # Model provider hook (DeepSeek / Ollama reserved for Stage 3)
+    # Model provider hook (DeepSeek / Ollama / Managed Gateway)
+    model_access_mode: Literal["managed", "byok", "offline"] = Field(
+        default="managed",
+        validation_alias="MODEL_ACCESS_MODE",
+    )
+    managed_gateway_url: str = Field(
+        default="",
+        validation_alias="MANAGED_GATEWAY_URL",
+    )
+    managed_gateway_model: str = Field(
+        default="deepseek-chat",
+        validation_alias="MANAGED_GATEWAY_MODEL",
+    )
     model_provider: str = Field(default="deepseek", validation_alias="MODEL_PROVIDER")
     model_name: str = Field(default="deepseek-chat", validation_alias="MODEL_NAME")
     model_base_url: str = Field(
